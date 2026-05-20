@@ -9,10 +9,10 @@ const Products = () => {
   const [userRole, setUserRole] = useState('');
   const fileInputRef = useRef(null);
 
-  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
+  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
 
   const [editingProduct, setEditingProduct] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
+  const [editForm, setEditForm] = useState({ name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
@@ -34,8 +34,12 @@ const Products = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/products', form);
-      setForm({ sku: '', name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
+      const parsedStock = Number(form.stock_quantity.toString().replace(',', '.')) || 0;
+      await api.post('/products', {
+        ...form,
+        stock_quantity: parsedStock
+      });
+      setForm({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
       loadProducts();
     } catch (error) {
       alert(error.response?.data?.error || 'Erro ao criar produto');
@@ -71,7 +75,7 @@ const Products = () => {
     setEditingProduct(product.id);
     setEditForm({
       name: product.name,
-      stock_quantity: product.stock_quantity,
+      stock_quantity: Number(product.stock_quantity).toString(),
       base_price: product.base_price,
       units_per_bale: product.units_per_bale || 1
     });
@@ -79,7 +83,11 @@ const Products = () => {
 
   const handleEditSave = async (id) => {
     try {
-      await api.put(`/products/${id}`, editForm);
+      const parsedStock = Number(editForm.stock_quantity.toString().replace(',', '.')) || 0;
+      await api.put(`/products/${id}`, {
+        ...editForm,
+        stock_quantity: parsedStock
+      });
       setEditingProduct(null);
       loadProducts();
     } catch (err) {
@@ -185,7 +193,7 @@ const Products = () => {
             </div>
             <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>Estoque Inicial (Fardos)</label>
-              <input type="number" step="0.001" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: Number(e.target.value.replace(',', '.')) || 0})} required />
+              <input type="number" step="0.001" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} required />
             </div>
             <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>Preço Base (R$)</label>
@@ -216,7 +224,7 @@ const Products = () => {
                     <td><span className="badge" style={{ backgroundColor: '#E0E7FF', color: 'var(--primary)' }}>{product.sku}</span></td>
                     <td><input type="text" className="form-input" value={editForm.name} onChange={e => setEditForm({...editForm, name: e.target.value})} style={{ padding: '0.2rem', height: 'auto' }} /></td>
                     <td><input type="number" min="1" className="form-input" value={editForm.units_per_bale} onChange={e => setEditForm({...editForm, units_per_bale: Number(e.target.value) || 1})} style={{ padding: '0.2rem', height: 'auto', width: '70px' }} /></td>
-                    <td><input type="number" step="0.001" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: Number(e.target.value.toString().replace(',', '.')) || 0})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
+                    <td><input type="number" step="0.001" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
                     <td><input type="number" step="0.01" className="form-input" value={editForm.base_price} onChange={e => setEditForm({...editForm, base_price: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '100px' }} /></td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
