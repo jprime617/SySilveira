@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const Client = require('../models/Client');
 const ClientPrice = require('../models/ClientPrice');
 const DeliveryPerson = require('../models/DeliveryPerson');
+const StockMovement = require('../models/StockMovement');
 const connection = require('../database');
 const { Op } = require('sequelize');
 
@@ -65,10 +66,8 @@ module.exports = {
 
         total_price += Number(price_sold) * item.quantity;
 
-        // Subtract stock
-        await product.update({ stock_quantity: product.stock_quantity - item.quantity }, { transaction });
-
         saleItemsData.push({
+          product,
           product_id: item.product_id,
           quantity: item.quantity,
           price_sold,
@@ -89,7 +88,41 @@ module.exports = {
         date: new Date(),
       }, { transaction });
 
-      const itemsToCreate = saleItemsData.map(i => ({ ...i, sale_id: sale.id }));
+      for (let item of saleItemsData) {
+        const { product, quantity } = item;
+        const unitsPerBale = Number(product.units_per_bale) || 1;
+        const old_loose = product.stock_quantity % unitsPerBale;
+
+        // Subtract stock
+        await product.update({ stock_quantity: product.stock_quantity - quantity }, { transaction });
+
+        // Record stock movement
+        await StockMovement.create({
+          product_id: product.id,
+          quantity,
+          type: 'OUT',
+          description: `Venda no POS (Nota #${sale.id})`
+        }, { transaction });
+
+        // If a fardo was opened physically during this unit sale
+        if (unitsPerBale > 1 && quantity > old_loose) {
+          const fardos_opened = Math.ceil((quantity - old_loose) / unitsPerBale);
+          await StockMovement.create({
+            product_id: product.id,
+            quantity: 0,
+            type: 'IN',
+            description: `Desmembramento Automático: ${fardos_opened} Fardo(s) aberto(s) para atender venda.`
+          }, { transaction });
+        }
+      }
+
+      const itemsToCreate = saleItemsData.map(i => ({
+        sale_id: sale.id,
+        product_id: i.product_id,
+        quantity: i.quantity,
+        price_sold: i.price_sold,
+        is_cold: i.is_cold
+      }));
       await SaleItem.bulkCreate(itemsToCreate, { transaction });
 
       await transaction.commit();
@@ -162,18 +195,13 @@ module.exports = {
 
         total_price += Number(price_sold) * item.quantity;
 
-        // Subtract stock for new calculation
-        await product.update(
-          { stock_quantity: product.stock_quantity - item.quantity },
-          { transaction }
-        );
-
         saleItemsData.push({
+          product,
           product_id: item.product_id,
           quantity: item.quantity,
           price_sold,
           is_cold: item.is_cold || false,
-          sale_id: sale.id // link directly to existing sale
+          sale_id: sale.id
         });
       }
 
@@ -185,8 +213,43 @@ module.exports = {
         total_price
       }, { transaction });
 
+      for (let item of saleItemsData) {
+        const { product, quantity } = item;
+        const unitsPerBale = Number(product.units_per_bale) || 1;
+        const old_loose = product.stock_quantity % unitsPerBale;
+
+        // Subtract stock
+        await product.update({ stock_quantity: product.stock_quantity - quantity }, { transaction });
+
+        // Record stock movement
+        await StockMovement.create({
+          product_id: product.id,
+          quantity,
+          type: 'OUT',
+          description: `Venda Editada (Nota #${sale.id})`
+        }, { transaction });
+
+        // If a fardo was opened physically during this unit sale
+        if (unitsPerBale > 1 && quantity > old_loose) {
+          const fardos_opened = Math.ceil((quantity - old_loose) / unitsPerBale);
+          await StockMovement.create({
+            product_id: product.id,
+            quantity: 0,
+            type: 'IN',
+            description: `Desmembramento Automático: ${fardos_opened} Fardo(s) aberto(s) para atender alteração de venda.`
+          }, { transaction });
+        }
+      }
+
+      const itemsToCreate = saleItemsData.map(i => ({
+        sale_id: i.sale_id,
+        product_id: i.product_id,
+        quantity: i.quantity,
+        price_sold: i.price_sold,
+        is_cold: i.is_cold
+      }));
       // Create new items
-      await SaleItem.bulkCreate(saleItemsData, { transaction });
+      await SaleItem.bulkCreate(itemsToCreate, { transaction });
 
       await transaction.commit();
 

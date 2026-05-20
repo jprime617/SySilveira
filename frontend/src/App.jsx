@@ -16,6 +16,8 @@ import Reports from './pages/Reports';
 import SalesList from './pages/SalesList';
 
 import AuditLogs from './pages/AuditLogs';
+import CashControl from './pages/CashControl';
+import Replenishment from './pages/Replenishment';
 
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('@ERPLite:token');
@@ -48,6 +50,8 @@ function App() {
         <Route path="/users" element={<PrivateRoute><Users /></PrivateRoute>} />
         <Route path="/reports" element={<PrivateRoute><Reports /></PrivateRoute>} />
         <Route path="/auditoria" element={<PrivateRoute><AuditLogs /></PrivateRoute>} />
+        <Route path="/cash" element={<PrivateRoute><CashControl /></PrivateRoute>} />
+        <Route path="/replenishment" element={<PrivateRoute><Replenishment /></PrivateRoute>} />
       </Routes>
     </BrowserRouter>
   );

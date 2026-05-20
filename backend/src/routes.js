@@ -14,6 +14,8 @@ const DeliveryPersonController = require('./controllers/DeliveryPersonController
 const DeliveryReportController = require('./controllers/DeliveryReportController');
 const SystemController = require('./controllers/SystemController');
 const AuditLogController = require('./controllers/AuditLogController');
+const CashSessionController = require('./controllers/CashSessionController');
+const ReplenishmentController = require('./controllers/ReplenishmentController');
 const auditMiddleware = require('./middlewares/auditMiddleware');
 
 // Health Check
@@ -43,6 +45,16 @@ routes.get('/sales', SaleController.index);
 routes.post('/sales', SaleController.store);
 routes.put('/sales/:id', SaleController.update);
 routes.get('/products', ProductController.index); // Move products index here so users can fetch products to sell
+
+// Cash sessions (shifts)
+routes.get('/cash/current', CashSessionController.current);
+routes.post('/cash/open', CashSessionController.open);
+routes.post('/cash/close', CashSessionController.close);
+routes.get('/cash', CashSessionController.index);
+
+// Stock Replenishments
+routes.get('/replenishments', ReplenishmentController.index);
+routes.post('/replenishments', ReplenishmentController.store);
 
 // Delivery / Logistics
 routes.get('/delivery_people', DeliveryPersonController.index);

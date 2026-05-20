@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import api from '../services/api';
-import { ShoppingCart, Printer, Check, Trash2 } from 'lucide-react';
+import { ShoppingCart, Printer, Check, Trash2, Lock } from 'lucide-react';
 import SearchableSelect from '../components/SearchableSelect';
 
 const POS = () => {
@@ -21,6 +21,8 @@ const POS = () => {
   const [isCold, setIsCold] = useState(false);
 
   const [lastSale, setLastSale] = useState(null);
+  const [cashSession, setCashSession] = useState(null);
+  const [cashLoading, setCashLoading] = useState(true);
 
   const userString = localStorage.getItem('@ERPLite:user');
   let user = null;
@@ -42,13 +44,25 @@ const POS = () => {
     setSellingUnit('UNIDADE');
   }, [selectedProductId]);
 
+  const loadCashSession = async () => {
+    try {
+      const res = await api.get('/cash/current');
+      setCashSession(res.data);
+    } catch (err) {
+      console.error('Erro ao verificar sessão de caixa:', err);
+    } finally {
+      setCashLoading(false);
+    }
+  };
+
   useEffect(() => {
     async function loadData() {
       try {
         const [cRes, pRes, dRes] = await Promise.all([
           api.get('/clients'), 
           api.get('/products'),
-          api.get('/delivery_people')
+          api.get('/delivery_people'),
+          loadCashSession()
         ]);
         const loadedClients = Array.isArray(cRes.data) ? cRes.data : [];
         setClients(loadedClients);
@@ -205,7 +219,51 @@ const POS = () => {
 
   const handlePrint = () => {
     window.print();
-  };  return (
+  };
+
+  if (loading || cashLoading) {
+    return <div style={{ textAlign: 'center', padding: '3rem' }}>Carregando dados do PDV...</div>;
+  }
+
+  if (!isTransferMode && !cashSession) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', textAlign: 'center' }}>
+        <div className="card" style={{ maxWidth: '450px', width: '100%', padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Lock size={48} style={{ color: 'var(--danger)', marginBottom: '1rem' }} />
+          <h3 style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Caixa Fechado</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1.5rem', lineHeight: 1.5 }}>
+            Você precisa abrir o caixa antes de registrar vendas comerciais. Insira o saldo inicial de troco para iniciar as operações.
+          </p>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            const bal = e.target.opening_balance.value;
+            if (!bal || isNaN(bal) || Number(bal) < 0) {
+              alert('Insira um saldo de abertura válido.');
+              return;
+            }
+            try {
+              setCashLoading(true);
+              await api.post('/cash/open', { opening_balance: Number(bal) });
+              await loadCashSession();
+            } catch (err) {
+              alert(err.response?.data?.error || 'Erro ao abrir o caixa.');
+              setCashLoading(false);
+            }
+          }} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', width: '100%' }}>
+            <div className="form-group" style={{ textAlign: 'left', marginBottom: 0 }}>
+              <label style={{ fontWeight: 600 }}>Saldo Inicial de Troco (R$)</label>
+              <input type="number" step="0.01" name="opening_balance" className="form-input" placeholder="Ex: 100,00" required />
+            </div>
+            <button type="submit" className="btn btn-success" style={{ width: '100%', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
+              Abrir Caixa e Iniciar
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
     <div>
       {/* Area TELA PADRAO */}
       <div className="no-print">

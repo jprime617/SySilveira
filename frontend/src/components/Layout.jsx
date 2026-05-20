@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, ShoppingCart, Truck, LogOut, UserPlus, Bike, FileText, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Package, Users, ShoppingCart, Truck, LogOut, UserPlus, Bike, FileText, Menu, X, DollarSign, RefreshCw } from 'lucide-react';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -14,6 +14,23 @@ const Layout = ({ children }) => {
     localStorage.removeItem('@ERPLite:token');
     localStorage.removeItem('@ERPLite:user');
     navigate('/login');
+  };
+
+  const getHeaderTitle = () => {
+    switch (location.pathname) {
+      case '/pos': return user?.role === 'MARKET_WORKER' ? 'Transferência de Estoque' : 'Ponto de Venda (PDV)';
+      case '/products': return 'Gerenciamento de Produtos';
+      case '/clients': return 'Gerenciamento de Clientes';
+      case '/logistics': return 'Logística de Entregas';
+      case '/delivery-people': return 'Cadastro de Motoboys';
+      case '/users': return 'Controle de Acesso de Usuários';
+      case '/reports': return 'Relatórios Financeiros e DRE';
+      case '/sales': return 'Revisão e Auditoria de Vendas';
+      case '/cash': return 'Fluxo e Controle de Caixa';
+      case '/replenishment': return 'Reposição e Entrada de Estoque';
+      case '/auditoria': return 'Histórico de Logs de Auditoria';
+      default: return 'Painel de Controle';
+    }
   };
 
   return (
@@ -55,6 +72,12 @@ const Layout = ({ children }) => {
               <Link to="/sales" className={`sidebar-item ${location.pathname === '/sales' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
                 <FileText size={20} /> Revisar Notas
               </Link>
+              <Link to="/cash" className={`sidebar-item ${location.pathname === '/cash' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
+                <DollarSign size={20} /> Controle de Caixa
+              </Link>
+              <Link to="/replenishment" className={`sidebar-item ${location.pathname === '/replenishment' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
+                <RefreshCw size={20} /> Reposição de Estoque
+              </Link>
             </>
           )}
           <Link to="/pos" className={`sidebar-item ${location.pathname === '/pos' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
@@ -77,7 +100,7 @@ const Layout = ({ children }) => {
             >
               <Menu size={24} />
             </button>
-            <h2>{location.pathname === '/pos' ? 'Ponto de Venda' : 'Painel de Controle'}</h2>
+            <h2>{getHeaderTitle()}</h2>
           </div>
           <div className="badge badge-success">Ativo</div>
         </header>
