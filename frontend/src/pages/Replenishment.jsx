@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import api from '../services/api';
 import { Upload, Plus, FileCode, Check, AlertCircle, ShoppingBag, Trash2 } from 'lucide-react';
+import { formatStock } from '../utils/stockFormatter';
 
 const Replenishment = () => {
   const [products, setProducts] = useState([]);
@@ -224,7 +225,7 @@ const Replenishment = () => {
                 <option value="">-- Escolha o Produto --</option>
                 {products.map(p => (
                   <option key={p.id} value={p.id}>
-                    {p.name} (SKU: {p.sku} | Atual: {p.stock_quantity} un.)
+                    {p.name} (SKU: {p.sku} | Atual: {formatStock(p.stock_quantity, p.units_per_bale)})
                   </option>
                 ))}
               </select>

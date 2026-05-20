@@ -37,24 +37,25 @@ module.exports = {
         }
 
         const unitsPerBale = Number(product.units_per_bale) || 1;
-        const addedUnits = Number(quantity) * (type === 'BALE' ? unitsPerBale : 1);
         
-        // Normalize cost to unit price (since base_price and cost_price are per unit in the DB)
-        const unitCostPrice = Number(cost_price) / (type === 'BALE' ? unitsPerBale : 1);
+        // Calculate how many fardos (bales) are being added
+        const addedBales = type === 'BALE' ? Number(quantity) : Number(quantity) / unitsPerBale;
+        
+        // Calculate Weighted Average Cost per fardo
+        const currentStock = Number(product.stock_quantity) || 0;
+        const currentCostPerBale = Number(product.cost_price) || 0;
+        const totalReplenishmentCost = Number(cost_price);
 
-        // Calculate Weighted Average Cost
-        const currentStock = Number(product.stock_quantity);
-        const currentCost = Number(product.cost_price) || 0;
-
-        let newCostPrice = unitCostPrice;
-        if (currentStock > 0) {
-          newCostPrice = ((currentStock * currentCost) + (addedUnits * unitCostPrice)) / (currentStock + addedUnits);
+        let newCostPricePerBale = addedBales > 0 ? (totalReplenishmentCost / addedBales) : 0;
+        
+        if (currentStock > 0 && (currentStock + addedBales) > 0) {
+          newCostPricePerBale = ((currentStock * currentCostPerBale) + totalReplenishmentCost) / (currentStock + addedBales);
         }
 
         // Update Product stock and cost price
         await product.update({
-          stock_quantity: currentStock + addedUnits,
-          cost_price: Number(newCostPrice).toFixed(2)
+          stock_quantity: currentStock + addedBales,
+          cost_price: Number(newCostPricePerBale).toFixed(2)
         }, { transaction });
 
         // Record StockReplenishment
@@ -66,14 +67,14 @@ module.exports = {
           invoice_key
         }, { transaction });
 
-        // Record StockMovement
+        // Record StockMovement (in fardos)
         await StockMovement.create({
           product_id,
-          quantity: addedUnits,
+          quantity: addedBales,
           type: 'IN',
           description: type === 'BALE' 
-            ? `Reposição de ${quantity} Fardos (Custo: R$ ${Number(cost_price).toFixed(2)}/fd)` 
-            : `Reposição de ${quantity} Unidades (Custo: R$ ${Number(cost_price).toFixed(2)}/un)`
+            ? `Reposição de ${quantity} Fardos (Custo: R$ ${(totalReplenishmentCost / addedBales).toFixed(2)}/fd)` 
+            : `Reposição de ${quantity} Unidades (${addedBales.toFixed(3).replace(/\.?0+$/, '')} fd) (Custo: R$ ${(totalReplenishmentCost / addedBales).toFixed(2)}/fd)`
         }, { transaction });
 
         createdReplenishments.push(replenishment);

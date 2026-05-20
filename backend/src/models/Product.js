@@ -13,9 +13,9 @@ class Product extends Model {
         allowNull: false,
       },
       stock_quantity: {
-        type: DataTypes.INTEGER,
+        type: DataTypes.DECIMAL(10, 3),
         allowNull: false,
-        defaultValue: 0,
+        defaultValue: 0.000,
       },
       base_price: {
         type: DataTypes.DECIMAL(10, 2),

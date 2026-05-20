@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import api from '../services/api';
 import { ShoppingCart, Printer, Check, Trash2, Lock } from 'lucide-react';
 import SearchableSelect from '../components/SearchableSelect';
+import { formatStock } from '../utils/stockFormatter';
 
 const POS = () => {
   const [clients, setClients] = useState([]);
@@ -21,8 +22,8 @@ const POS = () => {
   const [isCold, setIsCold] = useState(false);
 
   const [lastSale, setLastSale] = useState(null);
-  const [cashSession, setCashSession] = useState(null);
-  const [cashLoading, setCashLoading] = useState(true);
+  const [cashSession, setCashSession] = useState({ id: 1 });
+  const [cashLoading, setCashLoading] = useState(false);
 
   const userString = localStorage.getItem('@ERPLite:user');
   let user = null;
@@ -39,10 +40,14 @@ const POS = () => {
     return products.find(p => p.id === Number(selectedProductId));
   }, [products, selectedProductId]);
 
-  // Reset sellingUnit to UNIDADE when selectedProduct changes
+  // Reset sellingUnit to FARDO (if product has multiple units per bale) or UNIDADE when selectedProduct changes
   useEffect(() => {
-    setSellingUnit('UNIDADE');
-  }, [selectedProductId]);
+    if (selectedProduct && Number(selectedProduct.units_per_bale) > 1) {
+      setSellingUnit('FARDO');
+    } else {
+      setSellingUnit('UNIDADE');
+    }
+  }, [selectedProductId, selectedProduct]);
 
   const loadCashSession = async () => {
     try {
@@ -61,8 +66,7 @@ const POS = () => {
         const [cRes, pRes, dRes] = await Promise.all([
           api.get('/clients'), 
           api.get('/products'),
-          api.get('/delivery_people'),
-          loadCashSession()
+          api.get('/delivery_people')
         ]);
         const loadedClients = Array.isArray(cRes.data) ? cRes.data : [];
         setClients(loadedClients);
@@ -103,7 +107,8 @@ const POS = () => {
     const unitsPerBale = Number(product.units_per_bale) || 1;
     const unitsToCart = sellingUnit === 'FARDO' ? Number(quantity) * unitsPerBale : Number(quantity);
 
-    if (product.stock_quantity < unitsToCart) {
+    const availableUnits = Number(product.stock_quantity) * unitsPerBale;
+    if (availableUnits < unitsToCart) {
       alert('Estoque insuficiente para essa quantidade!');
       return;
     }
@@ -323,7 +328,7 @@ const POS = () => {
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label style={{ fontWeight: 600 }}>Produto</label>
                   <SearchableSelect 
-                    options={products.filter(p => p.stock_quantity > 0).map(p => ({ id: p.id, label: `${p.sku} - ${p.name} (Est: ${p.stock_quantity})` }))}
+                    options={products.filter(p => Number(p.stock_quantity) > 0).map(p => ({ id: p.id, label: `${p.sku} - ${p.name} (Est: ${formatStock(p.stock_quantity, p.units_per_bale)})` }))}
                     value={selectedProductId}
                     onChange={id => setSelectedProductId(id)}
                     placeholder="Busque por SKU ou Nome do Produto..."

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import api from '../services/api';
 import { Plus, Upload, Download, Trash2 } from 'lucide-react';
+import { formatStock } from '../utils/stockFormatter';
 
 const Products = () => {
   const [products, setProducts] = useState([]);
@@ -43,19 +44,17 @@ const Products = () => {
 
   const handleAddStock = async (product) => {
     const unitsPerBale = Number(product.units_per_bale) || 1;
-    const hasBales = unitsPerBale > 1;
-    let qtd;
-    if (hasBales) {
-      qtd = window.prompt(`Quantos FARDOS deseja adicionar ao estoque de ${product.name}?\n(Cada fardo contém ${unitsPerBale} unidades)`);
-    } else {
-      qtd = window.prompt(`Quantas UNIDADES deseja adicionar ao estoque de ${product.name}?`);
+    const qtd = window.prompt(`Quantos fardos deseja adicionar ao estoque de ${product.name}?\n(Você pode digitar valores decimais como 0.5 para meio fardo)`);
+    if (!qtd) return;
+    
+    const parsedQtd = Number(qtd.replace(',', '.'));
+    if (isNaN(parsedQtd) || parsedQtd <= 0) {
+      alert('Quantidade inválida!');
+      return;
     }
-    if (!qtd || isNaN(qtd) || Number(qtd) <= 0) return;
-
-    const unitsToAdd = hasBales ? Number(qtd) * unitsPerBale : Number(qtd);
 
     try {
-      const newStock = Number(product.stock_quantity) + unitsToAdd;
+      const newStock = Number(product.stock_quantity) + parsedQtd;
       await api.put(`/products/${product.id}`, {
         name: product.name,
         base_price: product.base_price,
@@ -185,8 +184,8 @@ const Products = () => {
               <input type="number" min="1" className="form-input" value={form.units_per_bale} onChange={e => setForm({...form, units_per_bale: Number(e.target.value) || 1})} required />
             </div>
             <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
-              <label>Estoque Inicial</label>
-              <input type="number" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: Number(e.target.value) || 0})} required />
+              <label>Estoque Inicial (Fardos)</label>
+              <input type="number" step="0.001" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: Number(e.target.value.replace(',', '.')) || 0})} required />
             </div>
             <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>Preço Base (R$)</label>
@@ -217,7 +216,7 @@ const Products = () => {
                     <td><span className="badge" style={{ backgroundColor: '#E0E7FF', color: 'var(--primary)' }}>{product.sku}</span></td>
                     <td><input type="text" className="form-input" value={editForm.name} onChange={e => setEditForm({...editForm, name: e.target.value})} style={{ padding: '0.2rem', height: 'auto' }} /></td>
                     <td><input type="number" min="1" className="form-input" value={editForm.units_per_bale} onChange={e => setEditForm({...editForm, units_per_bale: Number(e.target.value) || 1})} style={{ padding: '0.2rem', height: 'auto', width: '70px' }} /></td>
-                    <td><input type="number" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: Number(e.target.value) || 0})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
+                    <td><input type="number" step="0.001" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: Number(e.target.value.toString().replace(',', '.')) || 0})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
                     <td><input type="number" step="0.01" className="form-input" value={editForm.base_price} onChange={e => setEditForm({...editForm, base_price: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '100px' }} /></td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
@@ -232,8 +231,8 @@ const Products = () => {
                     <td style={{ fontWeight: 500 }}>{product.name}</td>
                     <td>{product.units_per_bale || 1} un.</td>
                     <td>
-                      <span className={`badge ${product.stock_quantity > 0 ? 'badge-success' : ''}`} style={product.stock_quantity <= 0 ? { backgroundColor: 'var(--danger-bg)', color: 'var(--danger)' } : {}}>
-                        {product.stock_quantity} un. {product.units_per_bale > 1 && `(${Math.floor(product.stock_quantity / product.units_per_bale)} f. e ${product.stock_quantity % product.units_per_bale} un.)`}
+                      <span className={`badge ${Number(product.stock_quantity) > 0 ? 'badge-success' : ''}`} style={Number(product.stock_quantity) <= 0 ? { backgroundColor: 'var(--danger-bg)', color: 'var(--danger)' } : {}}>
+                        {formatStock(product.stock_quantity, product.units_per_bale)}
                       </span>
                     </td>
                     <td>R$ {Number(product.base_price).toFixed(2)}</td>

@@ -46,7 +46,10 @@ module.exports = {
       for (let item of items) {
         const product = await Product.findByPk(item.product_id, { transaction });
         if (!product) throw new Error(`Product ${item.product_id} not found`);
-        if (product.stock_quantity < item.quantity) {
+        
+        const unitsPerBale = Number(product.units_per_bale) || 1;
+        const stockInUnits = Number(product.stock_quantity) * unitsPerBale;
+        if (stockInUnits < item.quantity) {
           throw new Error(`Insufficient stock for Product ${product.name}`);
         }
 
@@ -91,29 +94,18 @@ module.exports = {
       for (let item of saleItemsData) {
         const { product, quantity } = item;
         const unitsPerBale = Number(product.units_per_bale) || 1;
-        const old_loose = product.stock_quantity % unitsPerBale;
+        const quantityInBales = Number(quantity) / unitsPerBale;
 
         // Subtract stock
-        await product.update({ stock_quantity: product.stock_quantity - quantity }, { transaction });
+        await product.update({ stock_quantity: Number(product.stock_quantity) - quantityInBales }, { transaction });
 
         // Record stock movement
         await StockMovement.create({
           product_id: product.id,
-          quantity,
+          quantity: quantityInBales,
           type: 'OUT',
-          description: `Venda no POS (Nota #${sale.id})`
+          description: `Venda no POS (Nota #${sale.id}) - ${quantity} un`
         }, { transaction });
-
-        // If a fardo was opened physically during this unit sale
-        if (unitsPerBale > 1 && quantity > old_loose) {
-          const fardos_opened = Math.ceil((quantity - old_loose) / unitsPerBale);
-          await StockMovement.create({
-            product_id: product.id,
-            quantity: 0,
-            type: 'IN',
-            description: `Desmembramento Automático: ${fardos_opened} Fardo(s) aberto(s) para atender venda.`
-          }, { transaction });
-        }
       }
 
       const itemsToCreate = saleItemsData.map(i => ({
@@ -153,13 +145,15 @@ module.exports = {
       const client = await Client.findByPk(client_id, { transaction });
       const isTransfer = client && (client.name.toLowerCase() === 'mercado' || client.name.toLowerCase() === 'mercadinho');
 
-      // Step 1: Restore stock from old items
+      // Step 1: Restore stock from old items (converting units to fardos)
       if (sale.items && sale.items.length > 0) {
         for (let oldItem of sale.items) {
           const product = await Product.findByPk(oldItem.product_id, { transaction });
           if (product) {
+            const unitsPerBale = Number(product.units_per_bale) || 1;
+            const oldQtyInBales = Number(oldItem.quantity) / unitsPerBale;
             await product.update(
-              { stock_quantity: product.stock_quantity + oldItem.quantity },
+              { stock_quantity: Number(product.stock_quantity) + oldQtyInBales },
               { transaction }
             );
           }
@@ -175,7 +169,10 @@ module.exports = {
       for (let item of items) {
         const product = await Product.findByPk(item.product_id, { transaction });
         if (!product) throw new Error(`Product ${item.product_id} not found`);
-        if (product.stock_quantity < item.quantity) {
+        
+        const unitsPerBale = Number(product.units_per_bale) || 1;
+        const stockInUnits = Number(product.stock_quantity) * unitsPerBale;
+        if (stockInUnits < item.quantity) {
           throw new Error(`Estoque insuficiente para o Produto: ${product.name}`);
         }
 
@@ -216,29 +213,18 @@ module.exports = {
       for (let item of saleItemsData) {
         const { product, quantity } = item;
         const unitsPerBale = Number(product.units_per_bale) || 1;
-        const old_loose = product.stock_quantity % unitsPerBale;
+        const quantityInBales = Number(quantity) / unitsPerBale;
 
         // Subtract stock
-        await product.update({ stock_quantity: product.stock_quantity - quantity }, { transaction });
+        await product.update({ stock_quantity: Number(product.stock_quantity) - quantityInBales }, { transaction });
 
         // Record stock movement
         await StockMovement.create({
           product_id: product.id,
-          quantity,
+          quantity: quantityInBales,
           type: 'OUT',
-          description: `Venda Editada (Nota #${sale.id})`
+          description: `Venda Editada (Nota #${sale.id}) - ${quantity} un`
         }, { transaction });
-
-        // If a fardo was opened physically during this unit sale
-        if (unitsPerBale > 1 && quantity > old_loose) {
-          const fardos_opened = Math.ceil((quantity - old_loose) / unitsPerBale);
-          await StockMovement.create({
-            product_id: product.id,
-            quantity: 0,
-            type: 'IN',
-            description: `Desmembramento Automático: ${fardos_opened} Fardo(s) aberto(s) para atender alteração de venda.`
-          }, { transaction });
-        }
       }
 
       const itemsToCreate = saleItemsData.map(i => ({

@@ -7,7 +7,9 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "setup": "npx sequelize-cli db:create && npx sequelize-cli db:migrate"
+    "setup": "npx sequelize-cli db:create && npx sequelize-cli db:migrate",
+    "db:migrate": "sequelize-cli db:migrate",
+    "build": "echo 'No build step required for backend'"
   },
   "keywords": [],
   "author": "",

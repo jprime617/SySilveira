@@ -72,9 +72,6 @@ const Layout = ({ children }) => {
               <Link to="/sales" className={`sidebar-item ${location.pathname === '/sales' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
                 <FileText size={20} /> Revisar Notas
               </Link>
-              <Link to="/cash" className={`sidebar-item ${location.pathname === '/cash' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
-                <DollarSign size={20} /> Controle de Caixa
-              </Link>
               <Link to="/replenishment" className={`sidebar-item ${location.pathname === '/replenishment' ? 'active' : ''}`} onClick={() => setIsSidebarOpen(false)}>
                 <RefreshCw size={20} /> Reposição de Estoque
               </Link>
