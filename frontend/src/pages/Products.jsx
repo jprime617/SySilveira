@@ -171,28 +171,28 @@ const Products = () => {
               </button>
             </div>
           </div>
-          <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr 1fr 1fr auto', gap: '1rem', alignItems: 'end' }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'end' }}>
+            <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>SKU</label>
               <input type="text" className="form-input" value={form.sku} onChange={e => setForm({...form, sku: e.target.value})} required />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
+            <div className="form-group" style={{ flex: '2 1 240px', marginBottom: 0 }}>
               <label>Nome do Produto</label>
               <input type="text" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} required />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
+            <div className="form-group" style={{ flex: '1 1 140px', marginBottom: 0 }}>
               <label>Unidades por Fardo</label>
               <input type="number" min="1" className="form-input" value={form.units_per_bale} onChange={e => setForm({...form, units_per_bale: Number(e.target.value) || 1})} required />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
+            <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>Estoque Inicial</label>
               <input type="number" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: Number(e.target.value) || 0})} required />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
+            <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
               <label>Preço Base (R$)</label>
               <input type="number" step="0.01" className="form-input" value={form.base_price} onChange={e => setForm({...form, base_price: e.target.value})} required />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ height: '42px' }}><Plus size={18} /> Cadastrar</button>
+            <button type="submit" className="btn btn-primary" style={{ height: '42px', flex: '1 0 auto', minWidth: '130px' }}><Plus size={18} /> Cadastrar</button>
           </form>
         </div>
       )}

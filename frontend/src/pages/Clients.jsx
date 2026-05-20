@@ -6,7 +6,7 @@ import SearchableSelect from '../components/SearchableSelect';
 const Clients = () => {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ name: '', address: '', phone: '' });
+  const [form, setForm] = useState({ name: '', address: '' });
 
   const [products, setProducts] = useState([]);
   const [priceForm, setPriceForm] = useState({ client_id: '', product_id: '', agreed_price: '' });
@@ -14,7 +14,7 @@ const Clients = () => {
   const fileInputRef = useRef(null);
 
   const [editingClient, setEditingClient] = useState(null);
-  const [editClientForm, setEditClientForm] = useState({ name: '', phone: '', address: '' });
+  const [editClientForm, setEditClientForm] = useState({ name: '', address: '' });
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
@@ -47,10 +47,10 @@ const Clients = () => {
     e.preventDefault();
     try {
       await api.post('/clients', form);
-      setForm({ name: '', address: '', phone: '' });
+      setForm({ name: '', address: '' });
       loadClients();
     } catch (err) {
-      alert('Erro ao criar cliente');
+      alert(err.response?.data?.error || 'Erro ao criar cliente');
     }
   };
 
@@ -72,7 +72,6 @@ const Clients = () => {
     setEditingClient(client.id);
     setEditClientForm({
       name: client.name,
-      phone: client.phone || '',
       address: client.address || ''
     });
   };
@@ -83,7 +82,7 @@ const Clients = () => {
       setEditingClient(null);
       loadClients();
     } catch (err) {
-      alert('Erro ao salvar edições do cliente.');
+      alert(err.response?.data?.error || 'Erro ao salvar edições do cliente.');
     }
   };
 
@@ -113,7 +112,7 @@ const Clients = () => {
       
       const parsedClients = [];
 
-      // Pula cabeçalho Nome,Telefone,Endereco
+      // Pula cabeçalho Nome,Endereco
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
@@ -121,11 +120,10 @@ const Clients = () => {
         const separator = line.includes(';') ? ';' : ',';
         const cols = line.split(separator);
 
-        if (cols.length >= 2) {
+        if (cols.length >= 1) {
           parsedClients.push({
             name: cols[0].trim(),
-            phone: cols[1].trim(),
-            address: cols[2] ? cols[2].trim() : ''
+            address: cols[1] ? cols[1].trim() : ''
           });
         }
       }
@@ -172,10 +170,6 @@ const Clients = () => {
             <div className="form-group">
               <label>Nome / Razão Social</label>
               <input type="text" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} required />
-            </div>
-            <div className="form-group">
-              <label>Telefone</label>
-              <input type="text" className="form-input" value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} />
             </div>
             <div className="form-group">
               <label>Endereço</label>
@@ -231,7 +225,6 @@ const Clients = () => {
               <tr>
                 <th>ID</th>
                 <th>Nome</th>
-                <th>Telefone</th>
                 <th>Endereço</th>
                 {userRole === 'ADMIN' && <th style={{ textAlign: 'right' }}>Ações</th>}
               </tr>
@@ -242,7 +235,6 @@ const Clients = () => {
                   <tr key={client.id}>
                     <td>{client.id}</td>
                     <td><input type="text" className="form-input" value={editClientForm.name} onChange={e => setEditClientForm({...editClientForm, name: e.target.value})} style={{ padding: '0.2rem', height: 'auto' }} /></td>
-                    <td><input type="text" className="form-input" value={editClientForm.phone} onChange={e => setEditClientForm({...editClientForm, phone: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '120px' }} /></td>
                     <td><input type="text" className="form-input" value={editClientForm.address} onChange={e => setEditClientForm({...editClientForm, address: e.target.value})} style={{ padding: '0.2rem', height: 'auto' }} /></td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
@@ -255,7 +247,6 @@ const Clients = () => {
                   <tr key={client.id}>
                     <td>{client.id}</td>
                     <td style={{ fontWeight: 500 }}>{client.name}</td>
-                    <td>{client.phone}</td>
                     <td>{client.address}</td>
                     {userRole === 'ADMIN' && (
                       <td style={{ textAlign: 'right' }}>
@@ -273,7 +264,7 @@ const Clients = () => {
                 )
               ))}
               {!loading && clients.length === 0 && (
-                <tr><td colSpan={userRole === 'ADMIN' ? 5 : 4} style={{ textAlign: 'center' }}>Nenhum cliente cadastrado.</td></tr>
+                <tr><td colSpan={userRole === 'ADMIN' ? 4 : 3} style={{ textAlign: 'center' }}>Nenhum cliente cadastrado.</td></tr>
               )}
             </tbody>
           </table>

@@ -1,5 +1,6 @@
 const Client = require('../models/Client');
 const connection = require('../database');
+const { Sequelize, Op } = require('sequelize');
 
 module.exports = {
   async index(req, res) {
@@ -18,40 +19,28 @@ module.exports = {
       const results = { created: 0, updated: 0, errors: [] };
 
       for (let item of clients) {
-        let { name, phone, address } = item;
+        let { name, address } = item;
         
         if (!name) {
-          results.errors.push(`Ignorado: Falta nome para cliente${phone ? ' (Tel: '+phone+')' : ''}`);
+          results.errors.push('Ignorado: Falta nome para cliente');
           continue;
         }
 
-        // Phone might be null but we want it as identifier if provided.
-        // We also check by lowercase name to avoid unique constraint errors.
         const cleanName = name.trim();
-        let existingClient = null;
-
-        if (phone && phone.trim() !== '') {
-          existingClient = await Client.findOne({ where: { phone }, transaction });
-        }
-
-        if (!existingClient) {
-          existingClient = await Client.findOne({ 
-            where: Sequelize.where(Sequelize.fn('lower', Sequelize.fn('trim', Sequelize.col('name'))), cleanName.toLowerCase()), 
-            transaction 
-          });
-        }
+        const existingClient = await Client.findOne({ 
+          where: Sequelize.where(Sequelize.fn('lower', Sequelize.fn('trim', Sequelize.col('name'))), cleanName.toLowerCase()), 
+          transaction 
+        });
 
         if (existingClient) {
           await existingClient.update({
             name: cleanName,
-            address: address || existingClient.address,
-            phone: phone || existingClient.phone
+            address: address || existingClient.address
           }, { transaction });
           results.updated += 1;
         } else {
           await Client.create({
             name: cleanName,
-            phone: phone || null,
             address: address || null
           }, { transaction });
           results.created += 1;
@@ -69,8 +58,7 @@ module.exports = {
   },
 
   async store(req, res) {
-    const { name, address, phone } = req.body;
-    const { Sequelize } = require('sequelize');
+    const { name, address } = req.body;
 
     const cleanName = name.trim();
     const existing = await Client.findOne({
@@ -81,14 +69,13 @@ module.exports = {
        return res.status(400).json({ error: 'Um cliente com este nome já existe.' });
     }
 
-    const client = await Client.create({ name: cleanName, address, phone });
+    const client = await Client.create({ name: cleanName, address });
     return res.json(client);
   },
 
   async update(req, res) {
     const { id } = req.params;
-    const { name, address, phone } = req.body;
-    const { Sequelize, Op } = require('sequelize');
+    const { name, address } = req.body;
 
     const client = await Client.findByPk(id);
     if (!client) {
@@ -107,7 +94,7 @@ module.exports = {
        return res.status(400).json({ error: 'Outro cliente com este nome já existe.' });
     }
 
-    await client.update({ name: cleanName, address, phone });
+    await client.update({ name: cleanName, address });
     return res.json(client);
   },
 

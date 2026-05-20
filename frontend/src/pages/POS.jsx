@@ -261,36 +261,39 @@ const POS = () => {
 
             <div className="card" style={{ opacity: clientId ? 1 : 0.5, pointerEvents: clientId ? 'auto' : 'none' }}>
               <h4 style={{ marginBottom: '1rem', color: 'var(--primary)' }}>2. Adicionar Itens</h4>
-              <form onSubmit={handleAddToCart} style={{ display: 'flex', gap: '1rem', alignItems: 'end' }}>
-                <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-                  <label>Produto</label>
+              <form onSubmit={handleAddToCart} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontWeight: 600 }}>Produto</label>
                   <SearchableSelect 
                     options={products.filter(p => p.stock_quantity > 0).map(p => ({ id: p.id, label: `${p.sku} - ${p.name} (Est: ${p.stock_quantity})` }))}
                     value={selectedProductId}
                     onChange={id => setSelectedProductId(id)}
-                    placeholder="Busque por SKU ou Nome..."
+                    placeholder="Busque por SKU ou Nome do Produto..."
                     required={true}
                   />
                 </div>
-                {selectedProduct && selectedProduct.units_per_bale > 1 && (
-                  <div className="form-group" style={{ width: '120px', marginBottom: 0 }}>
-                    <label>Unidade</label>
-                    <select className="form-select" value={sellingUnit} onChange={e => setSellingUnit(e.target.value)} style={{ width: '100%' }}>
-                      <option value="UNIDADE">Unidade (un)</option>
-                      <option value="FARDO">Fardo (f)</option>
-                    </select>
+                
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'end', flexWrap: 'wrap' }}>
+                  {selectedProduct && selectedProduct.units_per_bale > 1 && (
+                    <div className="form-group" style={{ width: '140px', marginBottom: 0 }}>
+                      <label style={{ fontWeight: 600 }}>Unidade de Venda</label>
+                      <select className="form-select" value={sellingUnit} onChange={e => setSellingUnit(e.target.value)} style={{ width: '100%' }}>
+                        <option value="UNIDADE">Unidade (un)</option>
+                        <option value="FARDO">Fardo (f)</option>
+                      </select>
+                    </div>
+                  )}
+                  <div className="form-group" style={{ width: '100px', marginBottom: 0 }}>
+                    <label style={{ fontWeight: 600 }}>Qtd</label>
+                    <input type="number" min="1" className="form-input" value={quantity} onChange={e => setQuantity(e.target.value)} required />
                   </div>
-                )}
-                <div className="form-group" style={{ width: '80px', marginBottom: 0 }}>
-                  <label>Qtd</label>
-                  <input type="number" min="1" className="form-input" value={quantity} onChange={e => setQuantity(e.target.value)} required />
+                  <div className="form-group" style={{ marginBottom: 0, display: 'flex', alignItems: 'flex-end', paddingBottom: '0.6rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', margin: 0, fontWeight: 500, color: 'var(--primary)' }}>
+                      <input type="checkbox" checked={isCold} onChange={e => setIsCold(e.target.checked)} /> ❄️ Gelado
+                    </label>
+                  </div>
+                  <button type="submit" className="btn btn-primary" style={{ height: '42px', flex: 1, minWidth: '120px' }}>Incluir Item</button>
                 </div>
-                <div className="form-group" style={{ marginBottom: 0, display: 'flex', alignItems: 'flex-end', paddingBottom: '0.6rem' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', margin: 0, fontWeight: 500, color: 'var(--primary)' }}>
-                    <input type="checkbox" checked={isCold} onChange={e => setIsCold(e.target.checked)} /> ❄️ Gelado
-                  </label>
-                </div>
-                <button type="submit" className="btn btn-primary" style={{ height: '42px' }}>Incluir</button>
               </form>
             </div>
           </div>

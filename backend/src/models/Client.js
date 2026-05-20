@@ -10,10 +10,6 @@ class Client extends Model {
       address: {
         type: DataTypes.STRING,
         allowNull: true,
-      },
-      phone: {
-        type: DataTypes.STRING,
-        allowNull: true,
       }
     }, {
       sequelize,
