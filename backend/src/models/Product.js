@@ -20,6 +20,11 @@ class Product extends Model {
       base_price: {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: false,
+      },
+      units_per_bale: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 1,
       }
     }, {
       sequelize,

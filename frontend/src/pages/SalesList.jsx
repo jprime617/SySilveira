@@ -68,11 +68,30 @@ const SalesList = () => {
                   <tr key={sale.id}>
                     <td style={{ fontWeight: 500, color: 'var(--text-muted)' }}>#{sale.id}</td>
                     <td>{new Date(sale.date).toLocaleString('pt-br')}</td>
-                    <td>{sale.client?.name || 'Desconhecido'}</td>
+                    <td>
+                      {sale.client?.name || 'Desconhecido'}
+                      {sale.client?.name && (sale.client.name.toLowerCase() === 'mercado' || sale.client.name.toLowerCase() === 'mercadinho') && (
+                        <span style={{ 
+                          marginLeft: '0.5rem', 
+                          padding: '0.15rem 0.4rem', 
+                          backgroundColor: '#E0F2FE', 
+                          color: '#0369A1', 
+                          borderRadius: '4px', 
+                          fontSize: '0.7rem', 
+                          fontWeight: 'bold' 
+                        }}>
+                          Transferência
+                        </span>
+                      )}
+                    </td>
                     <td>{sale.delivery_person?.name || 'Retirada no Local'}</td>
                     <td>{sale.items?.length || 0}</td>
-                    <td style={{ fontWeight: 600, color: 'var(--success)' }}>
-                      {Number(sale.total_price).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}
+                    <td style={{ fontWeight: 600, color: sale.client?.name && (sale.client.name.toLowerCase() === 'mercado' || sale.client.name.toLowerCase() === 'mercadinho') ? 'var(--text-muted)' : 'var(--success)' }}>
+                      {sale.client?.name && (sale.client.name.toLowerCase() === 'mercado' || sale.client.name.toLowerCase() === 'mercadinho') ? (
+                        'R$ 0,00'
+                      ) : (
+                        Number(sale.total_price).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })
+                      )}
                     </td>
                     <td>
                       <Link 

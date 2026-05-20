@@ -8,10 +8,10 @@ const Products = () => {
   const [userRole, setUserRole] = useState('');
   const fileInputRef = useRef(null);
 
-  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: 0, base_price: '' });
+  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
 
   const [editingProduct, setEditingProduct] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', stock_quantity: 0, base_price: '' });
+  const [editForm, setEditForm] = useState({ name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
@@ -34,7 +34,7 @@ const Products = () => {
     e.preventDefault();
     try {
       await api.post('/products', form);
-      setForm({ sku: '', name: '', stock_quantity: 0, base_price: '' });
+      setForm({ sku: '', name: '', stock_quantity: 0, base_price: '', units_per_bale: 1 });
       loadProducts();
     } catch (error) {
       alert(error.response?.data?.error || 'Erro ao criar produto');
@@ -42,15 +42,25 @@ const Products = () => {
   };
 
   const handleAddStock = async (product) => {
-    const qtd = window.prompt(`Quantos itens deseja adicionar ao estoque de ${product.name}?`);
+    const unitsPerBale = Number(product.units_per_bale) || 1;
+    const hasBales = unitsPerBale > 1;
+    let qtd;
+    if (hasBales) {
+      qtd = window.prompt(`Quantos FARDOS deseja adicionar ao estoque de ${product.name}?\n(Cada fardo contém ${unitsPerBale} unidades)`);
+    } else {
+      qtd = window.prompt(`Quantas UNIDADES deseja adicionar ao estoque de ${product.name}?`);
+    }
     if (!qtd || isNaN(qtd) || Number(qtd) <= 0) return;
 
+    const unitsToAdd = hasBales ? Number(qtd) * unitsPerBale : Number(qtd);
+
     try {
-      const newStock = Number(product.stock_quantity) + Number(qtd);
+      const newStock = Number(product.stock_quantity) + unitsToAdd;
       await api.put(`/products/${product.id}`, {
         name: product.name,
         base_price: product.base_price,
-        stock_quantity: newStock
+        stock_quantity: newStock,
+        units_per_bale: product.units_per_bale
       });
       loadProducts();
     } catch (err) {
@@ -63,7 +73,8 @@ const Products = () => {
     setEditForm({
       name: product.name,
       stock_quantity: product.stock_quantity,
-      base_price: product.base_price
+      base_price: product.base_price,
+      units_per_bale: product.units_per_bale || 1
     });
   };
 
@@ -117,7 +128,8 @@ const Products = () => {
             sku: cols[0].trim(),
             name: cols[1].trim(),
             stock_quantity: Number(cols[2].trim().replace(',', '.')), // protege contra casas decimais erradas no estoque
-            base_price: Number(cols[3].trim().replace(',', '.'))
+            base_price: Number(cols[3].trim().replace(',', '.')),
+            units_per_bale: cols[4] ? Number(cols[4].trim()) : 1
           });
         }
       }
@@ -159,7 +171,7 @@ const Products = () => {
               </button>
             </div>
           </div>
-          <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr 1fr auto', gap: '1rem', alignItems: 'end' }}>
+          <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr 1fr 1fr auto', gap: '1rem', alignItems: 'end' }}>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label>SKU</label>
               <input type="text" className="form-input" value={form.sku} onChange={e => setForm({...form, sku: e.target.value})} required />
@@ -169,8 +181,12 @@ const Products = () => {
               <input type="text" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} required />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
+              <label>Unidades por Fardo</label>
+              <input type="number" min="1" className="form-input" value={form.units_per_bale} onChange={e => setForm({...form, units_per_bale: Number(e.target.value) || 1})} required />
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label>Estoque Inicial</label>
-              <input type="number" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: e.target.value})} required />
+              <input type="number" className="form-input" value={form.stock_quantity} onChange={e => setForm({...form, stock_quantity: Number(e.target.value) || 0})} required />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label>Preço Base (R$)</label>
@@ -188,6 +204,7 @@ const Products = () => {
               <tr>
                 <th>SKU</th>
                 <th>Produto</th>
+                <th>Unid./Fardo</th>
                 <th>Estoque</th>
                 <th>Preço Base</th>
                 {userRole === 'ADMIN' && <th style={{ textAlign: 'right' }}>Ações</th>}
@@ -199,7 +216,8 @@ const Products = () => {
                   <tr key={product.id}>
                     <td><span className="badge" style={{ backgroundColor: '#E0E7FF', color: 'var(--primary)' }}>{product.sku}</span></td>
                     <td><input type="text" className="form-input" value={editForm.name} onChange={e => setEditForm({...editForm, name: e.target.value})} style={{ padding: '0.2rem', height: 'auto' }} /></td>
-                    <td><input type="number" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
+                    <td><input type="number" min="1" className="form-input" value={editForm.units_per_bale} onChange={e => setEditForm({...editForm, units_per_bale: Number(e.target.value) || 1})} style={{ padding: '0.2rem', height: 'auto', width: '70px' }} /></td>
+                    <td><input type="number" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: Number(e.target.value) || 0})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
                     <td><input type="number" step="0.01" className="form-input" value={editForm.base_price} onChange={e => setEditForm({...editForm, base_price: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '100px' }} /></td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
@@ -212,9 +230,10 @@ const Products = () => {
                   <tr key={product.id}>
                     <td><span className="badge" style={{ backgroundColor: '#E0E7FF', color: 'var(--primary)' }}>{product.sku}</span></td>
                     <td style={{ fontWeight: 500 }}>{product.name}</td>
+                    <td>{product.units_per_bale || 1} un.</td>
                     <td>
                       <span className={`badge ${product.stock_quantity > 0 ? 'badge-success' : ''}`} style={product.stock_quantity <= 0 ? { backgroundColor: 'var(--danger-bg)', color: 'var(--danger)' } : {}}>
-                        {product.stock_quantity} un.
+                        {product.stock_quantity} un. {product.units_per_bale > 1 && `(${Math.floor(product.stock_quantity / product.units_per_bale)} f. e ${product.stock_quantity % product.units_per_bale} un.)`}
                       </span>
                     </td>
                     <td>R$ {Number(product.base_price).toFixed(2)}</td>
@@ -237,7 +256,7 @@ const Products = () => {
                 )
               ))}
               {!loading && products.length === 0 && (
-                <tr><td colSpan={userRole === 'ADMIN' ? 5 : 4} style={{ textAlign: 'center' }}>Nenhum produto cadastrado.</td></tr>
+                <tr><td colSpan={userRole === 'ADMIN' ? 6 : 5} style={{ textAlign: 'center' }}>Nenhum produto cadastrado.</td></tr>
               )}
             </tbody>
           </table>

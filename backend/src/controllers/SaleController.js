@@ -1,6 +1,7 @@
 const Sale = require('../models/Sale');
 const SaleItem = require('../models/SaleItem');
 const Product = require('../models/Product');
+const Client = require('../models/Client');
 const ClientPrice = require('../models/ClientPrice');
 const DeliveryPerson = require('../models/DeliveryPerson');
 const connection = require('../database');
@@ -35,6 +36,9 @@ module.exports = {
     const transaction = await connection.transaction();
 
     try {
+      const client = await Client.findByPk(client_id, { transaction });
+      const isTransfer = client && (client.name.toLowerCase() === 'mercado' || client.name.toLowerCase() === 'mercadinho');
+
       let total_price = 0;
       const saleItemsData = [];
 
@@ -47,7 +51,9 @@ module.exports = {
 
         // Resolve price (Override vs ClientPrice vs Base Price)
         let price_sold;
-        if (item.override_price !== undefined && item.override_price !== null) {
+        if (isTransfer) {
+          price_sold = 0;
+        } else if (item.override_price !== undefined && item.override_price !== null) {
           price_sold = item.override_price;
         } else {
           const clientPrice = await ClientPrice.findOne({
@@ -71,7 +77,7 @@ module.exports = {
       }
 
       // Validação Estrita de Preços Front vs Backend
-      if (frontend_total !== undefined && Number(total_price).toFixed(2) !== Number(frontend_total).toFixed(2)) {
+      if (!isTransfer && frontend_total !== undefined && Number(total_price).toFixed(2) !== Number(frontend_total).toFixed(2)) {
          throw new Error(`Divergência de valores detectada. Frontend enviou R$ ${Number(frontend_total).toFixed(2)} mas o Backend validou R$ ${Number(total_price).toFixed(2)}.`);
       }
 
@@ -111,6 +117,9 @@ module.exports = {
         throw new Error('Venda não encontrada');
       }
 
+      const client = await Client.findByPk(client_id, { transaction });
+      const isTransfer = client && (client.name.toLowerCase() === 'mercado' || client.name.toLowerCase() === 'mercadinho');
+
       // Step 1: Restore stock from old items
       if (sale.items && sale.items.length > 0) {
         for (let oldItem of sale.items) {
@@ -139,7 +148,9 @@ module.exports = {
 
         // Resolve price
         let price_sold;
-        if (item.override_price !== undefined && item.override_price !== null) {
+        if (isTransfer) {
+          price_sold = 0;
+        } else if (item.override_price !== undefined && item.override_price !== null) {
           price_sold = item.override_price;
         } else {
           const clientPrice = await ClientPrice.findOne({

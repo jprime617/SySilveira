@@ -16,13 +16,29 @@ const EditSale = () => {
   const [deliveryPersonId, setDeliveryPersonId] = useState('');
   const [deliveryType, setDeliveryType] = useState('DELIVERY');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [cart, setCart] = useState([]); // [{product, quantity, price}]
+  const [cart, setCart] = useState([]); // [{product, quantity, price, sellingUnit, enteredQty}]
   
   const [selectedProductId, setSelectedProductId] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [sellingUnit, setSellingUnit] = useState('UNIDADE'); // 'UNIDADE' or 'FARDO'
   const [isCold, setIsCold] = useState(false);
 
   const [lastSale, setLastSale] = useState(null);
+
+  const selectedClient = useMemo(() => {
+    return clients.find(c => String(c.id) === String(clientId));
+  }, [clients, clientId]);
+
+  const isTransferMode = selectedClient && (selectedClient.name.toLowerCase() === 'mercado' || selectedClient.name.toLowerCase() === 'mercadinho');
+
+  const selectedProduct = useMemo(() => {
+    return products.find(p => p.id === Number(selectedProductId));
+  }, [products, selectedProductId]);
+
+  // Reset sellingUnit to UNIDADE when selectedProduct changes
+  useEffect(() => {
+    setSellingUnit('UNIDADE');
+  }, [selectedProductId]);
 
   useEffect(() => {
     async function loadData() {
@@ -33,8 +49,10 @@ const EditSale = () => {
           api.get('/delivery_people'),
           api.get('/sales') // We fetch all to filter. In large scale, a specific /sales/:id endpoint would be better.
         ]);
-        setClients(Array.isArray(cRes.data) ? cRes.data : []);
-        setProducts(Array.isArray(pRes.data) ? pRes.data : []);
+        const loadedClients = Array.isArray(cRes.data) ? cRes.data : [];
+        setClients(loadedClients);
+        const loadedProducts = Array.isArray(pRes.data) ? pRes.data : [];
+        setProducts(loadedProducts);
         setDeliveryPeople(Array.isArray(dRes.data) ? dRes.data : []);
         
         const allSales = Array.isArray(sRes.data) ? sRes.data : [];
@@ -48,10 +66,14 @@ const EditSale = () => {
           // Pre-populate cart from sale items
           if (saleToEdit.items && saleToEdit.items.length > 0) {
             const reconstructedCart = saleToEdit.items.map(saleItem => {
-              const productFull = (pRes.data || []).find(p => p.id === saleItem.product.id) || saleItem.product;
+              const productFull = loadedProducts.find(p => p.id === saleItem.product.id) || saleItem.product;
+              const unitsPerBale = Number(productFull.units_per_bale) || 1;
+              const isBale = unitsPerBale > 1 && saleItem.quantity % unitsPerBale === 0;
               return {
                 product: productFull,
                 quantity: saleItem.quantity,
+                enteredQty: isBale ? saleItem.quantity / unitsPerBale : saleItem.quantity,
+                sellingUnit: isBale ? 'FARDO' : 'UNIDADE',
                 price: Number(saleItem.price_sold || saleItem.price || 0), // Use exactly what was sold
                 originalPrice: Number(productFull.base_price || 0),
                 isSmartPrice: Number(saleItem.price_sold) !== Number(productFull.base_price),
@@ -78,10 +100,13 @@ const EditSale = () => {
       return;
     }
     
-    const product = products.find(p => p.id === Number(selectedProductId));
+    const product = selectedProduct;
     if (!product) return;
 
-    if (product.stock_quantity < quantity) {
+    const unitsPerBale = Number(product.units_per_bale) || 1;
+    const unitsToCart = sellingUnit === 'FARDO' ? Number(quantity) * unitsPerBale : Number(quantity);
+
+    if (product.stock_quantity < unitsToCart) {
       alert('Estoque insuficiente para essa quantidade!');
       return;
     }
@@ -100,18 +125,29 @@ const EditSale = () => {
       console.error(err);
     }
 
-    const existingItemIndex = cart.findIndex(item => item.product.id === product.id && item.isCold === isCold);
+    const existingItemIndex = cart.findIndex(item => item.product.id === product.id && item.isCold === isCold && item.sellingUnit === sellingUnit);
     if (existingItemIndex >= 0) {
       const newCart = [...cart];
-      newCart[existingItemIndex].quantity += Number(quantity);
+      newCart[existingItemIndex].quantity += Number(unitsToCart);
+      newCart[existingItemIndex].enteredQty += Number(quantity);
       setCart(newCart);
     } else {
-      setCart([...cart, { product, quantity: Number(quantity), price: priceToApply, originalPrice: Number(product.base_price), isSmartPrice, isCold }]);
+      setCart([...cart, { 
+        product, 
+        quantity: Number(unitsToCart), 
+        enteredQty: Number(quantity),
+        sellingUnit,
+        price: priceToApply, 
+        originalPrice: Number(product.base_price), 
+        isSmartPrice, 
+        isCold 
+      }]);
     }
 
     setSelectedProductId('');
     setQuantity(1);
     setIsCold(false);
+    setSellingUnit('UNIDADE');
   };
 
   const removeFromCart = (index) => {
@@ -127,8 +163,8 @@ const EditSale = () => {
       totalItems += Number(item.quantity);
       totalPrice += Number(item.price) * Number(item.quantity);
     });
-    return { totalItems, totalPrice };
-  }, [cart]);
+    return { totalItems, totalPrice: isTransferMode ? 0 : totalPrice };
+  }, [cart, isTransferMode]);
 
   const handleCheckout = async () => {
     if (!clientId || cart.length === 0 || isSubmitting) return;
@@ -171,9 +207,7 @@ const EditSale = () => {
 
   const handlePrint = () => {
     window.print();
-  };
-
-  return (
+  };  return (
     <div>
       <div className="no-print">
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
@@ -193,7 +227,11 @@ const EditSale = () => {
                 onChange={id => { setClientId(id); }}
                 placeholder="Busque o cliente pelo nome..."
               />
-              <p style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.5rem', marginBottom: '1rem' }}>* O cliente afeta o preço do produto.</p>
+              {isTransferMode ? (
+                <p style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '0.5rem', marginBottom: '1rem', fontWeight: 'bold' }}>* CLIENTE DE TRANSFERÊNCIA ATIVADO (VALOR R$ 0,00).</p>
+              ) : (
+                <p style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.5rem', marginBottom: '1rem' }}>* O cliente afeta o preço do produto.</p>
+              )}
 
               <h4 style={{ marginBottom: '1rem', color: 'var(--primary)', marginTop: '1rem' }}>Logística de Entrega</h4>
               <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
@@ -229,6 +267,15 @@ const EditSale = () => {
                     required={true}
                   />
                 </div>
+                {selectedProduct && selectedProduct.units_per_bale > 1 && (
+                  <div className="form-group" style={{ width: '120px', marginBottom: 0 }}>
+                    <label>Unidade</label>
+                    <select className="form-select" value={sellingUnit} onChange={e => setSellingUnit(e.target.value)} style={{ width: '100%' }}>
+                      <option value="UNIDADE">Unidade (un)</option>
+                      <option value="FARDO">Fardo (f)</option>
+                    </select>
+                  </div>
+                )}
                 <div className="form-group" style={{ width: '80px', marginBottom: 0 }}>
                   <label>Qtd</label>
                   <input type="number" min="1" className="form-input" value={quantity} onChange={e => setQuantity(e.target.value)} required />
@@ -251,6 +298,12 @@ const EditSale = () => {
             </div>
             
             <div style={{ minHeight: '300px', backgroundColor: '#F9FAFB', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1rem' }}>
+              {isTransferMode && (
+                <div style={{ padding: '0.75rem', backgroundColor: '#FEF3C7', color: '#D97706', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.875rem', fontWeight: 500, lineHeight: 1.4 }}>
+                  ⚠️ MODO DE TRANSFERÊNCIA ATIVADO<br/>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 'normal' }}>Os valores financeiros desta movimentação serão gravados como R$ 0,00 no banco de dados e relatórios.</span>
+                </div>
+              )}
               {cart.length === 0 ? (
                 <div style={{ color: 'var(--text-muted)', textAlign: 'center', marginTop: '4rem' }}>Carrinho vazio.</div>
               ) : (
@@ -258,46 +311,55 @@ const EditSale = () => {
                   <tbody>
                   {cart.map((item, index) => (
                     <tr key={index} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '0.5rem 0' }}>{item.quantity}x</td>
-                      <td style={{ padding: '0.5rem 0' }}>{item.product.name} {item.isCold && <span style={{ color: '#0284c7', fontSize: '0.75rem', fontWeight: 'bold' }}>(GELADO)</span>}</td>
-                      <td style={{ padding: '0.5rem 0', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                          <span style={{ color: item.isSmartPrice ? 'var(--danger)' : 'var(--text-muted)', fontWeight: item.isSmartPrice ? 'bold' : 'normal' }}>R$</span>
-                          <input 
-                            type="number"
-                            step="0.01"
-                            className="form-input"
-                            style={{ 
-                              padding: '0.1rem 0.3rem', 
-                              height: '24px', 
-                              width: '70px', 
-                              fontSize: '0.875rem',
-                              color: item.isSmartPrice ? 'var(--danger)' : 'inherit',
-                              fontWeight: item.isSmartPrice ? 'bold' : 'normal'
-                            }}
-                            value={item.price}
-                            onChange={(e) => {
-                              const newCart = [...cart];
-                              newCart[index].price = e.target.value;
-                              setCart(newCart);
-                            }}
-                          />
-                        </div>
-                        {item.isSmartPrice && (
-                          <div style={{ fontSize: '0.7rem', marginTop: '0.2rem' }}>
-                             <span style={{ color: 'var(--danger)' }}>(Preço Especial)</span><br/>
-                             <button type="button" style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => {
-                               const newCart = [...cart];
-                               newCart[index].price = newCart[index].originalPrice;
-                               newCart[index].isSmartPrice = false;
-                               setCart(newCart);
-                             }}>
-                               Reverter Base
-                             </button>
-                          </div>
-                        )}
+                      <td style={{ padding: '0.5rem 0' }}>
+                        {item.sellingUnit === 'FARDO' ? `${item.enteredQty} f.` : `${item.quantity} un.`}
                       </td>
-                      <td style={{ padding: '0.5rem 0', fontWeight: 600 }}>{(Number(item.price) * Number(item.quantity)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                      <td style={{ padding: '0.5rem 0' }}>
+                        {item.product.name} {item.isCold && <span style={{ color: '#0284c7', fontSize: '0.75rem', fontWeight: 'bold' }}>(GELADO)</span>}
+                        {item.sellingUnit === 'FARDO' && <span style={{ color: '#6b7280', fontSize: '0.75rem', marginLeft: '0.5rem' }}>({item.quantity} un.)</span>}
+                      </td>
+                      {!isTransferMode && (
+                        <>
+                          <td style={{ padding: '0.5rem 0', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                              <span style={{ color: item.isSmartPrice ? 'var(--danger)' : 'var(--text-muted)', fontWeight: item.isSmartPrice ? 'bold' : 'normal' }}>R$</span>
+                              <input 
+                                type="number"
+                                step="0.01"
+                                className="form-input"
+                                style={{ 
+                                  padding: '0.1rem 0.3rem', 
+                                  height: '24px', 
+                                  width: '70px', 
+                                  fontSize: '0.875rem',
+                                  color: item.isSmartPrice ? 'var(--danger)' : 'inherit',
+                                  fontWeight: item.isSmartPrice ? 'bold' : 'normal'
+                                }}
+                                value={item.price}
+                                onChange={(e) => {
+                                  const newCart = [...cart];
+                                  newCart[index].price = e.target.value;
+                                  setCart(newCart);
+                                }}
+                              />
+                            </div>
+                            {item.isSmartPrice && (
+                              <div style={{ fontSize: '0.7rem', marginTop: '0.2rem' }}>
+                                 <span style={{ color: 'var(--danger)' }}>(Preço Especial)</span><br/>
+                                 <button type="button" style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', padding: 0 }} onClick={() => {
+                                   const newCart = [...cart];
+                                   newCart[index].price = newCart[index].originalPrice;
+                                   newCart[index].isSmartPrice = false;
+                                   setCart(newCart);
+                                 }}>
+                                    Reverter Base
+                                 </button>
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: '0.5rem 0', fontWeight: 600 }}>{(Number(item.price) * Number(item.quantity)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                        </>
+                      )}
                       <td style={{ padding: '0.5rem 0', textAlign: 'right' }}>
                          <button type="button" className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', color: 'var(--danger)' }} onClick={() => removeFromCart(index)}><Trash2 size={14} /></button>
                       </td>
@@ -308,10 +370,17 @@ const EditSale = () => {
               )}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 700 }}>
-              <span>Total:</span>
-              <span style={{ color: 'var(--primary)' }}>{cartTotals.totalPrice.toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</span>
-            </div>
+            {isTransferMode ? (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 700 }}>
+                <span>Total:</span>
+                <span style={{ color: 'var(--primary)' }}>R$ 0,00 (Transferência)</span>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 700 }}>
+                <span>Total:</span>
+                <span style={{ color: 'var(--primary)' }}>{cartTotals.totalPrice.toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</span>
+              </div>
+            )}
 
             <button className="btn btn-primary" style={{ width: '100%', padding: '1rem', cursor: isSubmitting ? 'not-allowed' : 'pointer' }} onClick={handleCheckout} disabled={cart.length === 0 || isSubmitting}>
               {isSubmitting ? (
@@ -367,25 +436,44 @@ const EditSale = () => {
                 <tr>
                   <th style={{ padding: '0.4rem 0', textAlign: 'left' }}>QTD</th>
                   <th style={{ padding: '0.4rem 0', textAlign: 'left' }}>ITEM</th>
-                  <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>V.UN</th>
-                  <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>TOTAL</th>
+                  {!isTransferMode && (
+                    <>
+                      <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>V.UN</th>
+                      <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>TOTAL</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {lastSale.items.map((item, idx) => (
                   <tr key={idx}>
-                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>{item?.quantity || 1}</td>
-                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>{item?.product?.name || 'Produto'} {item?.isCold ? '❄️(GELADO)' : ''}</td>
-                    <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{Number(item?.price || 0).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{(Number(item?.price || 0) * Number(item?.quantity || 1)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
+                      {item?.sellingUnit === 'FARDO' ? `${item?.enteredQty} f.` : `${item?.quantity} un.`}
+                    </td>
+                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
+                      {item?.product?.name || 'Produto'} {item?.isCold ? '❄️(GELADO)' : ''}
+                      {item?.sellingUnit === 'FARDO' && ` (${item?.quantity} un.)`}
+                    </td>
+                    {!isTransferMode && (
+                      <>
+                        <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{Number(item?.price || 0).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                        <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{(Number(item?.price || 0) * Number(item?.quantity || 1)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            <div style={{ textAlign: 'right', fontSize: '16px', fontWeight: 'bold' }}>
-                TOTAL {Number(lastSale.total).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}
-            </div>
+            {isTransferMode ? (
+              <div style={{ textAlign: 'right', fontSize: '14px', fontWeight: 'bold', textTransform: 'uppercase' }}>
+                  TRANSFERÊNCIA DE ESTOQUE (VALOR ZERADO)
+              </div>
+            ) : (
+              <div style={{ textAlign: 'right', fontSize: '16px', fontWeight: 'bold' }}>
+                  TOTAL {Number(lastSale.total).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}
+              </div>
+            )}
 
             <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.875rem' }}>
                 Obrigado pela preferência!<br />
@@ -399,6 +487,6 @@ const EditSale = () => {
       )}
     </div>
   );
-}
+};
 
 export default EditSale;

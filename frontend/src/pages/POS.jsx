@@ -13,10 +13,11 @@ const POS = () => {
   const [deliveryPersonId, setDeliveryPersonId] = useState('');
   const [deliveryType, setDeliveryType] = useState('DELIVERY');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [cart, setCart] = useState([]); // [{product, quantity, price}]
+  const [cart, setCart] = useState([]); // [{product, quantity, price, sellingUnit, enteredQty}]
   
   const [selectedProductId, setSelectedProductId] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [sellingUnit, setSellingUnit] = useState('UNIDADE'); // 'UNIDADE' or 'FARDO'
   const [isCold, setIsCold] = useState(false);
 
   const [lastSale, setLastSale] = useState(null);
@@ -25,6 +26,21 @@ const POS = () => {
   let user = null;
   try { user = JSON.parse(userString); } catch (e) {}
   const isMarketWorker = user?.role === 'MARKET_WORKER';
+
+  const selectedClient = useMemo(() => {
+    return clients.find(c => String(c.id) === String(clientId));
+  }, [clients, clientId]);
+
+  const isTransferMode = isMarketWorker || (selectedClient && (selectedClient.name.toLowerCase() === 'mercado' || selectedClient.name.toLowerCase() === 'mercadinho'));
+
+  const selectedProduct = useMemo(() => {
+    return products.find(p => p.id === Number(selectedProductId));
+  }, [products, selectedProductId]);
+
+  // Reset sellingUnit to UNIDADE when selectedProduct changes
+  useEffect(() => {
+    setSellingUnit('UNIDADE');
+  }, [selectedProductId]);
 
   useEffect(() => {
     async function loadData() {
@@ -67,10 +83,13 @@ const POS = () => {
       return;
     }
     
-    const product = products.find(p => p.id === Number(selectedProductId));
+    const product = selectedProduct;
     if (!product) return;
 
-    if (product.stock_quantity < quantity) {
+    const unitsPerBale = Number(product.units_per_bale) || 1;
+    const unitsToCart = sellingUnit === 'FARDO' ? Number(quantity) * unitsPerBale : Number(quantity);
+
+    if (product.stock_quantity < unitsToCart) {
       alert('Estoque insuficiente para essa quantidade!');
       return;
     }
@@ -89,18 +108,29 @@ const POS = () => {
       console.error(err);
     }
 
-    const existingItemIndex = cart.findIndex(item => item.product.id === product.id && item.isCold === isCold);
+    const existingItemIndex = cart.findIndex(item => item.product.id === product.id && item.isCold === isCold && item.sellingUnit === sellingUnit);
     if (existingItemIndex >= 0) {
       const newCart = [...cart];
-      newCart[existingItemIndex].quantity += Number(quantity);
+      newCart[existingItemIndex].quantity += Number(unitsToCart);
+      newCart[existingItemIndex].enteredQty += Number(quantity);
       setCart(newCart);
     } else {
-      setCart([...cart, { product, quantity: Number(quantity), price: priceToApply, originalPrice: Number(product.base_price), isSmartPrice, isCold }]);
+      setCart([...cart, { 
+        product, 
+        quantity: Number(unitsToCart), 
+        enteredQty: Number(quantity),
+        sellingUnit,
+        price: priceToApply, 
+        originalPrice: Number(product.base_price), 
+        isSmartPrice, 
+        isCold 
+      }]);
     }
 
     setSelectedProductId('');
     setQuantity(1);
     setIsCold(false);
+    setSellingUnit('UNIDADE');
   };
 
   const removeFromCart = (index) => {
@@ -116,8 +146,8 @@ const POS = () => {
       totalItems += Number(item.quantity);
       totalPrice += Number(item.price) * Number(item.quantity);
     });
-    return { totalItems, totalPrice };
-  }, [cart]);
+    return { totalItems, totalPrice: isTransferMode ? 0 : totalPrice };
+  }, [cart, isTransferMode]);
 
   const handleCheckout = async () => {
     if (!clientId || cart.length === 0 || isSubmitting) return;
@@ -175,9 +205,7 @@ const POS = () => {
 
   const handlePrint = () => {
     window.print();
-  };
-
-  return (
+  };  return (
     <div>
       {/* Area TELA PADRAO */}
       <div className="no-print">
@@ -202,7 +230,11 @@ const POS = () => {
                     onChange={id => { setClientId(id); setCart([]); }}
                     placeholder="Busque o cliente pelo nome..."
                   />
-                  <p style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.5rem', marginBottom: '1rem' }}>* O cliente afeta o preço do produto.</p>
+                  {isTransferMode ? (
+                    <p style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '0.5rem', marginBottom: '1rem', fontWeight: 'bold' }}>* CLIENTE DE TRANSFERÊNCIA ATIVADO (VALOR R$ 0,00).</p>
+                  ) : (
+                    <p style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.5rem', marginBottom: '1rem' }}>* O cliente afeta o preço do produto.</p>
+                  )}
 
                   <h4 style={{ marginBottom: '1rem', color: 'var(--primary)', marginTop: '1rem' }}>Logística de Entrega</h4>
                   <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
@@ -240,6 +272,15 @@ const POS = () => {
                     required={true}
                   />
                 </div>
+                {selectedProduct && selectedProduct.units_per_bale > 1 && (
+                  <div className="form-group" style={{ width: '120px', marginBottom: 0 }}>
+                    <label>Unidade</label>
+                    <select className="form-select" value={sellingUnit} onChange={e => setSellingUnit(e.target.value)} style={{ width: '100%' }}>
+                      <option value="UNIDADE">Unidade (un)</option>
+                      <option value="FARDO">Fardo (f)</option>
+                    </select>
+                  </div>
+                )}
                 <div className="form-group" style={{ width: '80px', marginBottom: 0 }}>
                   <label>Qtd</label>
                   <input type="number" min="1" className="form-input" value={quantity} onChange={e => setQuantity(e.target.value)} required />
@@ -262,6 +303,12 @@ const POS = () => {
             </div>
             
             <div style={{ minHeight: '300px', backgroundColor: '#F9FAFB', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1rem' }}>
+              {isTransferMode && (
+                <div style={{ padding: '0.75rem', backgroundColor: '#FEF3C7', color: '#D97706', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.875rem', fontWeight: 500, lineHeight: 1.4 }}>
+                  ⚠️ MODO DE TRANSFERÊNCIA ATIVADO<br/>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 'normal' }}>Os valores financeiros desta movimentação serão gravados como R$ 0,00 no banco de dados e relatórios.</span>
+                </div>
+              )}
               {cart.length === 0 ? (
                 <div style={{ color: 'var(--text-muted)', textAlign: 'center', marginTop: '4rem' }}>Carrinho vazio.</div>
               ) : (
@@ -269,9 +316,14 @@ const POS = () => {
                   <tbody>
                   {cart.map((item, index) => (
                     <tr key={index} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '0.5rem 0' }}>{item.quantity}x</td>
-                      <td style={{ padding: '0.5rem 0' }}>{item.product.name} {item.isCold && <span style={{ color: '#0284c7', fontSize: '0.75rem', fontWeight: 'bold' }}>(GELADO)</span>}</td>
-                      {!isMarketWorker && (
+                      <td style={{ padding: '0.5rem 0' }}>
+                        {item.sellingUnit === 'FARDO' ? `${item.enteredQty} f.` : `${item.quantity} un.`}
+                      </td>
+                      <td style={{ padding: '0.5rem 0' }}>
+                        {item.product.name} {item.isCold && <span style={{ color: '#0284c7', fontSize: '0.75rem', fontWeight: 'bold' }}>(GELADO)</span>}
+                        {item.sellingUnit === 'FARDO' && <span style={{ color: '#6b7280', fontSize: '0.75rem', marginLeft: '0.5rem' }}>({item.quantity} un.)</span>}
+                      </td>
+                      {!isTransferMode && (
                         <>
                           <td style={{ padding: '0.5rem 0', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
@@ -305,7 +357,7 @@ const POS = () => {
                                    newCart[index].isSmartPrice = false;
                                    setCart(newCart);
                                  }}>
-                                   Reverter Base
+                                    Reverter Base
                                  </button>
                               </div>
                             )}
@@ -323,7 +375,12 @@ const POS = () => {
               )}
             </div>
 
-            {!isMarketWorker && (
+            {isTransferMode ? (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 700 }}>
+                <span>Total:</span>
+                <span style={{ color: 'var(--primary)' }}>R$ 0,00 (Transferência)</span>
+              </div>
+            ) : (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 700 }}>
                 <span>Total:</span>
                 <span style={{ color: 'var(--primary)' }}>{cartTotals.totalPrice.toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</span>
@@ -384,7 +441,7 @@ const POS = () => {
                 <tr>
                   <th style={{ padding: '0.4rem 0', textAlign: 'left' }}>QTD</th>
                   <th style={{ padding: '0.4rem 0', textAlign: 'left' }}>ITEM</th>
-                  {!isMarketWorker && (
+                  {!isTransferMode && (
                     <>
                       <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>V.UN</th>
                       <th style={{ padding: '0.4rem 0', textAlign: 'right' }}>TOTAL</th>
@@ -395,9 +452,14 @@ const POS = () => {
               <tbody>
                 {lastSale.items.map((item, idx) => (
                   <tr key={idx}>
-                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>{item?.quantity || 1}</td>
-                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>{item?.product?.name || 'Produto'} {item?.isCold ? '❄️(GELADO)' : ''}</td>
-                    {!isMarketWorker && (
+                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
+                      {item?.sellingUnit === 'FARDO' ? `${item?.enteredQty} f.` : `${item?.quantity} un.`}
+                    </td>
+                    <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
+                      {item?.product?.name || 'Produto'} {item?.isCold ? '❄️(GELADO)' : ''}
+                      {item?.sellingUnit === 'FARDO' && ` (${item?.quantity} un.)`}
+                    </td>
+                    {!isTransferMode && (
                       <>
                         <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{Number(item?.price || 0).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
                         <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{(Number(item?.price || 0) * Number(item?.quantity || 1)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
@@ -408,7 +470,11 @@ const POS = () => {
               </tbody>
             </table>
 
-            {!isMarketWorker && (
+            {isTransferMode ? (
+              <div style={{ textAlign: 'right', fontSize: '14px', fontWeight: 'bold', textTransform: 'uppercase' }}>
+                  TRANSFERÊNCIA DE ESTOQUE (VALOR ZERADO)
+              </div>
+            ) : (
               <div style={{ textAlign: 'right', fontSize: '16px', fontWeight: 'bold' }}>
                   TOTAL {Number(lastSale.total).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}
               </div>
@@ -426,6 +492,6 @@ const POS = () => {
       )}
     </div>
   );
-}
+};
 
 export default POS;
