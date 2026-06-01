@@ -26,6 +26,15 @@ class Product extends Model {
         allowNull: false,
         defaultValue: 1,
       },
+      sell_by_unit: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      unit_price: {
+        type: DataTypes.DECIMAL(10, 2),
+        allowNull: true,
+      },
       cost_price: {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: false,

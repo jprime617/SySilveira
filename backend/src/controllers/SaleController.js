@@ -97,7 +97,8 @@ module.exports = {
         const quantityInBales = Number(quantity) / unitsPerBale;
 
         // Subtract stock
-        await product.update({ stock_quantity: Number(product.stock_quantity) - quantityInBales }, { transaction });
+        const freshProduct = await Product.findByPk(product.id, { transaction });
+        await freshProduct.update({ stock_quantity: Number(freshProduct.stock_quantity) - quantityInBales }, { transaction });
 
         // Record stock movement
         await StockMovement.create({
@@ -216,7 +217,8 @@ module.exports = {
         const quantityInBales = Number(quantity) / unitsPerBale;
 
         // Subtract stock
-        await product.update({ stock_quantity: Number(product.stock_quantity) - quantityInBales }, { transaction });
+        const freshProduct = await Product.findByPk(product.id, { transaction });
+        await freshProduct.update({ stock_quantity: Number(freshProduct.stock_quantity) - quantityInBales }, { transaction });
 
         // Record stock movement
         await StockMovement.create({

@@ -20,7 +20,7 @@ module.exports = {
       const results = { created: 0, updated: 0, errors: [] };
 
       for (let item of products) {
-        const { sku, name, stock_quantity, base_price, units_per_bale } = item;
+        const { sku, name, stock_quantity, base_price, units_per_bale, sell_by_unit, unit_price } = item;
         if (!sku || !name || base_price === undefined || stock_quantity === undefined) {
           results.errors.push(`Ignorado: Faltam colunas obrigatórias para SKU: ${sku || '?'}`);
           continue;
@@ -36,7 +36,9 @@ module.exports = {
             name,
             base_price: Number(base_price),
             stock_quantity: newStock,
-            units_per_bale: Number(units_per_bale) || existingProduct.units_per_bale || 1
+            units_per_bale: Number(units_per_bale) || existingProduct.units_per_bale || 1,
+            sell_by_unit: sell_by_unit !== undefined ? Boolean(sell_by_unit) : existingProduct.sell_by_unit,
+            unit_price: unit_price !== undefined && unit_price !== null && unit_price !== '' ? Number(unit_price) : existingProduct.unit_price
           }, { transaction });
 
           if (Number(stock_quantity) > 0) {
@@ -54,7 +56,9 @@ module.exports = {
             name,
             stock_quantity: Number(stock_quantity),
             base_price: Number(base_price),
-            units_per_bale: Number(units_per_bale) || 1
+            units_per_bale: Number(units_per_bale) || 1,
+            sell_by_unit: Boolean(sell_by_unit),
+            unit_price: unit_price ? Number(unit_price) : null
           }, { transaction });
 
           if (Number(stock_quantity) > 0) {
@@ -80,14 +84,22 @@ module.exports = {
   },
 
   async store(req, res) {
-    const { sku, name, stock_quantity, base_price, units_per_bale } = req.body;
+    const { sku, name, stock_quantity, base_price, units_per_bale, sell_by_unit, unit_price } = req.body;
 
     const productExists = await Product.findOne({ where: { sku } });
     if (productExists) {
       return res.status(400).json({ error: 'Product SKU already exists' });
     }
 
-    const product = await Product.create({ sku, name, stock_quantity, base_price, units_per_bale: Number(units_per_bale) || 1 });
+    const product = await Product.create({ 
+      sku, 
+      name, 
+      stock_quantity, 
+      base_price, 
+      units_per_bale: Number(units_per_bale) || 1,
+      sell_by_unit: Boolean(sell_by_unit),
+      unit_price: unit_price ? Number(unit_price) : null
+    });
 
     // Log initial stock movement
     if (stock_quantity > 0) {
@@ -104,7 +116,7 @@ module.exports = {
 
   async update(req, res) {
     const { id } = req.params;
-    const { name, stock_quantity, base_price, units_per_bale } = req.body;
+    const { name, stock_quantity, base_price, units_per_bale, sell_by_unit, unit_price } = req.body;
 
     const product = await Product.findByPk(id);
     if (!product) {
@@ -112,7 +124,14 @@ module.exports = {
     }
 
     const oldStock = product.stock_quantity;
-    await product.update({ name, stock_quantity, base_price, units_per_bale: Number(units_per_bale) || 1 });
+    await product.update({ 
+      name, 
+      stock_quantity, 
+      base_price, 
+      units_per_bale: Number(units_per_bale) || 1,
+      sell_by_unit: Boolean(sell_by_unit),
+      unit_price: unit_price ? Number(unit_price) : null
+    });
 
     // Log stock addition if increased
     if (stock_quantity > oldStock) {

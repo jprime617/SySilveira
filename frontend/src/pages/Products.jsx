@@ -9,10 +9,10 @@ const Products = () => {
   const [userRole, setUserRole] = useState('');
   const fileInputRef = useRef(null);
 
-  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
+  const [form, setForm] = useState({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1, sell_by_unit: false, unit_price: '' });
 
   const [editingProduct, setEditingProduct] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
+  const [editForm, setEditForm] = useState({ name: '', stock_quantity: '0', base_price: '', units_per_bale: 1, sell_by_unit: false, unit_price: '' });
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
@@ -39,7 +39,7 @@ const Products = () => {
         ...form,
         stock_quantity: parsedStock
       });
-      setForm({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1 });
+      setForm({ sku: '', name: '', stock_quantity: '0', base_price: '', units_per_bale: 1, sell_by_unit: false, unit_price: '' });
       loadProducts();
     } catch (error) {
       alert(error.response?.data?.error || 'Erro ao criar produto');
@@ -77,7 +77,9 @@ const Products = () => {
       name: product.name,
       stock_quantity: Number(product.stock_quantity).toString(),
       base_price: product.base_price,
-      units_per_bale: product.units_per_bale || 1
+      units_per_bale: product.units_per_bale || 1,
+      sell_by_unit: product.sell_by_unit || false,
+      unit_price: product.unit_price || ''
     });
   };
 
@@ -199,6 +201,15 @@ const Products = () => {
               <label>Preço Base (R$)</label>
               <input type="number" step="0.01" className="form-input" value={form.base_price} onChange={e => setForm({...form, base_price: e.target.value})} required />
             </div>
+            <div className="form-group" style={{ flex: '1 1 140px', marginBottom: 0, display: 'flex', alignItems: 'flex-end', paddingBottom: '0.6rem' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', margin: 0, fontSize: '0.875rem' }}>
+                <input type="checkbox" checked={form.sell_by_unit} onChange={e => setForm({...form, sell_by_unit: e.target.checked})} /> Vende por Unidade?
+              </label>
+            </div>
+            <div className="form-group" style={{ flex: '1 1 120px', marginBottom: 0 }}>
+              <label>Preço Unidade (R$)</label>
+              <input type="number" step="0.01" className="form-input" value={form.unit_price} onChange={e => setForm({...form, unit_price: e.target.value})} disabled={!form.sell_by_unit} required={form.sell_by_unit} />
+            </div>
             <button type="submit" className="btn btn-primary" style={{ height: '42px', flex: '1 0 auto', minWidth: '130px' }}><Plus size={18} /> Cadastrar</button>
           </form>
         </div>
@@ -214,6 +225,7 @@ const Products = () => {
                 <th>Unid./Fardo</th>
                 <th>Estoque</th>
                 <th>Preço Base</th>
+                <th>Preço Unid.</th>
                 {userRole === 'ADMIN' && <th style={{ textAlign: 'right' }}>Ações</th>}
               </tr>
             </thead>
@@ -226,6 +238,10 @@ const Products = () => {
                     <td><input type="number" min="1" className="form-input" value={editForm.units_per_bale} onChange={e => setEditForm({...editForm, units_per_bale: Number(e.target.value) || 1})} style={{ padding: '0.2rem', height: 'auto', width: '70px' }} /></td>
                     <td><input type="number" step="0.001" className="form-input" value={editForm.stock_quantity} onChange={e => setEditForm({...editForm, stock_quantity: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} /></td>
                     <td><input type="number" step="0.01" className="form-input" value={editForm.base_price} onChange={e => setEditForm({...editForm, base_price: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '100px' }} /></td>
+                    <td style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', padding: '0.2rem' }}>
+                      <label style={{ fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}><input type="checkbox" checked={editForm.sell_by_unit} onChange={e => setEditForm({...editForm, sell_by_unit: e.target.checked})} /> Permite?</label>
+                      <input type="number" step="0.01" className="form-input" value={editForm.unit_price} onChange={e => setEditForm({...editForm, unit_price: e.target.value})} style={{ padding: '0.2rem', height: 'auto', width: '80px' }} disabled={!editForm.sell_by_unit} />
+                    </td>
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                         <button className="btn btn-success" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }} onClick={() => handleEditSave(product.id)}>Salvar</button>
@@ -244,6 +260,7 @@ const Products = () => {
                       </span>
                     </td>
                     <td>R$ {Number(product.base_price).toFixed(2)}</td>
+                    <td>{product.sell_by_unit ? `R$ ${Number(product.unit_price).toFixed(2)}` : <span style={{ color: '#9ca3af' }}>N/A</span>}</td>
                     {userRole === 'ADMIN' && (
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
@@ -263,7 +280,7 @@ const Products = () => {
                 )
               ))}
               {!loading && products.length === 0 && (
-                <tr><td colSpan={userRole === 'ADMIN' ? 6 : 5} style={{ textAlign: 'center' }}>Nenhum produto cadastrado.</td></tr>
+                <tr><td colSpan={userRole === 'ADMIN' ? 7 : 6} style={{ textAlign: 'center' }}>Nenhum produto cadastrado.</td></tr>
               )}
             </tbody>
           </table>

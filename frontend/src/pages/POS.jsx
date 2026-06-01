@@ -40,12 +40,13 @@ const POS = () => {
     return products.find(p => p.id === Number(selectedProductId));
   }, [products, selectedProductId]);
 
-  // Reset sellingUnit to FARDO (if product has multiple units per bale) or UNIDADE when selectedProduct changes
   useEffect(() => {
-    if (selectedProduct && Number(selectedProduct.units_per_bale) > 1) {
-      setSellingUnit('FARDO');
-    } else {
-      setSellingUnit('UNIDADE');
+    if (selectedProduct) {
+      if (!selectedProduct.sell_by_unit) {
+        setSellingUnit('FARDO');
+      } else {
+        setSellingUnit('UNIDADE');
+      }
     }
   }, [selectedProductId, selectedProduct]);
 
@@ -116,15 +117,20 @@ const POS = () => {
     // Check if there is a smart price
     let priceToApply = Number(product.base_price);
     let isSmartPrice = false;
-    try {
-      const priceRes = await api.get(`/clients/${clientId}/prices`);
-      const customPrice = priceRes.data.find(p => p.product_id === product.id);
-      if (customPrice) {
-        priceToApply = Number(customPrice.agreed_price);
-        isSmartPrice = true;
+    
+    if (sellingUnit === 'UNIDADE') {
+      priceToApply = Number(product.unit_price) || 0;
+    } else {
+      try {
+        const priceRes = await api.get(`/clients/${clientId}/prices`);
+        const customPrice = priceRes.data.find(p => p.product_id === product.id);
+        if (customPrice) {
+          priceToApply = Number(customPrice.agreed_price);
+          isSmartPrice = true;
+        }
+      } catch (err) {
+        console.error(err);
       }
-    } catch (err) {
-      console.error(err);
     }
 
     const existingItemIndex = cart.findIndex(item => item.product.id === product.id && item.isCold === isCold && item.sellingUnit === sellingUnit);
@@ -140,7 +146,7 @@ const POS = () => {
         enteredQty: Number(quantity),
         sellingUnit,
         price: priceToApply, 
-        originalPrice: Number(product.base_price), 
+        originalPrice: sellingUnit === 'UNIDADE' ? (Number(product.unit_price) || 0) : Number(product.base_price), 
         isSmartPrice, 
         isCold 
       }]);
@@ -163,7 +169,7 @@ const POS = () => {
     let totalPrice = 0;
     cart.forEach(item => {
       totalItems += Number(item.quantity);
-      totalPrice += Number(item.price) * Number(item.quantity);
+      totalPrice += Number(item.price) * Number(item.enteredQty);
     });
     return { totalItems, totalPrice: isTransferMode ? 0 : totalPrice };
   }, [cart, isTransferMode]);
@@ -180,7 +186,16 @@ const POS = () => {
         delivery_person_id: deliveryType === 'PICKUP' ? null : (deliveryPersonId || null),
         delivery_type: deliveryType,
         frontend_total: cartTotals.totalPrice, // Dual-validation
-        items: cart.map(item => ({ product_id: item.product.id, quantity: item.quantity, override_price: Number(item.price), is_cold: item.isCold }))
+        items: cart.map(item => {
+          const upb = Number(item.product.units_per_bale) || 1;
+          const unitPriceSold = item.sellingUnit === 'FARDO' ? Number(item.price) / upb : Number(item.price);
+          return {
+            product_id: item.product.id,
+            quantity: item.quantity,
+            override_price: unitPriceSold,
+            is_cold: item.isCold
+          };
+        })
       };
       
       const res = await api.post('/sales', payload, { headers: { 'Cache-Control': 'no-cache' } });
@@ -337,7 +352,7 @@ const POS = () => {
                 </div>
                 
                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'end', flexWrap: 'wrap' }}>
-                  {selectedProduct && selectedProduct.units_per_bale > 1 && (
+                  {selectedProduct && selectedProduct.sell_by_unit && (
                     <div className="form-group" style={{ width: '140px', marginBottom: 0 }}>
                       <label style={{ fontWeight: 600 }}>Unidade de Venda</label>
                       <select className="form-select" value={sellingUnit} onChange={e => setSellingUnit(e.target.value)} style={{ width: '100%' }}>
@@ -428,7 +443,7 @@ const POS = () => {
                               </div>
                             )}
                           </td>
-                          <td style={{ padding: '0.5rem 0', fontWeight: 600 }}>{(Number(item.price) * Number(item.quantity)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                          <td style={{ padding: '0.5rem 0', fontWeight: 600 }}>{(Number(item.price) * Number(item.enteredQty)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
                         </>
                       )}
                       <td style={{ padding: '0.5rem 0', textAlign: 'right' }}>
@@ -519,16 +534,15 @@ const POS = () => {
                 {lastSale.items.map((item, idx) => (
                   <tr key={idx}>
                     <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
-                      {item?.sellingUnit === 'FARDO' ? `${item?.enteredQty} f.` : `${item?.quantity} un.`}
+                      {item?.sellingUnit === 'FARDO' ? item?.enteredQty : item?.quantity}
                     </td>
                     <td style={{ padding: '0.2rem 0', fontWeight: 'bold' }}>
                       {item?.product?.name || 'Produto'} {item?.isCold ? '❄️(GELADO)' : ''}
-                      {item?.sellingUnit === 'FARDO' && ` (${item?.quantity} un.)`}
                     </td>
                     {!isTransferMode && (
                       <>
                         <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{Number(item?.price || 0).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
-                        <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{(Number(item?.price || 0) * Number(item?.quantity || 1)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
+                        <td style={{ padding: '0.2rem 0', textAlign: 'right' }}>{(Number(item?.price || 0) * Number(item?.enteredQty || 1)).toLocaleString('pt-br', { style: 'currency', currency: 'BRL' })}</td>
                       </>
                     )}
                   </tr>
