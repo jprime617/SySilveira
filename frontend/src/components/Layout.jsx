@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Bike, ClipboardList, Home, LogOut, Menu, Package, PackagePlus, ShoppingCart, Truck, UserRound, Users, Wallet, X } from 'lucide-react';
+import { Bike, ClipboardList, Home, LogOut, Menu, Package, PackagePlus, ShoppingCart, Truck, UserRound, Users, X } from 'lucide-react';
 import { clearSession, getUser } from '../utils/auth';
 
 const MENU = [
@@ -10,7 +10,6 @@ const MENU = [
     items: [
       { to: '/pos', label: 'Vender', icon: ShoppingCart },
       { to: '/sales', label: 'Notas e vendas', icon: ClipboardList },
-      { to: '/cash', label: 'Caixa', icon: Wallet },
     ],
   },
   {

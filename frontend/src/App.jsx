@@ -18,7 +18,6 @@ import DeliveryPeople from './pages/DeliveryPeople';
 import Users from './pages/Users';
 import SalesList from './pages/SalesList';
 import AuditLogs from './pages/AuditLogs';
-import CashControl from './pages/CashControl';
 import Replenishment from './pages/Replenishment';
 import Account from './pages/Account';
 
@@ -61,7 +60,6 @@ const pages = {
   '/delivery-people': DeliveryPeople,
   '/users': Users,
   '/auditoria': AuditLogs,
-  '/cash': CashControl,
   '/replenishment': Replenishment,
   '/account': Account,
 };

@@ -148,9 +148,6 @@ small { font-size: var(--text-xs); }
 .filters-row .check-field { margin-bottom: 0; }
 .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .readonly-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-muted); border-radius: var(--radius-md); }
-.inline-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
-.inline-form .form-group { flex: 1 1 220px; max-width: 320px; margin-bottom: 0; }
-.inline-form .btn { min-height: 40px; }
 .segmented { display: inline-flex; max-width: 100%; padding: 2px; background: var(--background); border-radius: var(--radius-md); }
 .segmented button { flex: 1 1 auto; min-height: 36px; padding: var(--space-1) var(--space-3); background: transparent; border: 0; border-radius: 6px; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
 .segmented button.active { background: var(--surface); box-shadow: var(--shadow-sm); color: var(--primary); font-weight: 600; }
@@ -269,12 +266,6 @@ th { background: var(--surface-muted); color: var(--text-muted); font-size: var(
 .delivery-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
 .delivery-list small { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); }
 
-/* Caixa */
-.cash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
-.cash-grid div { display: flex; flex-direction: column; padding: var(--space-3); background: var(--surface-muted); border-radius: var(--radius-md); }
-.cash-grid span { color: var(--text-muted); }
-.cash-grid strong { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
-
 /* Entrada de estoque */
 .steps { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); color: var(--text-muted); }
 .steps li { display: flex; align-items: center; gap: var(--space-2); font-weight: 500; }
@@ -377,15 +368,13 @@ th { background: var(--surface-muted); color: var(--text-muted); font-size: var(
   .cart-footer { bottom: calc(var(--space-3) * -1); margin: 0 calc(var(--space-3) * -1); padding: var(--space-2) var(--space-3) var(--space-3); }
   .cart-total { margin-bottom: var(--space-2); }
   .cart-total strong { font-size: 1.5rem; }
-  .low-stock-list, .cash-grid { grid-template-columns: minmax(0, 1fr); }
+  .low-stock-list { grid-template-columns: minmax(0, 1fr); }
   .metric-card { padding: var(--space-3); }
   .metric-card strong { font-size: var(--text-lg); }
   .delivery-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-box { height: 220px; }
   .modal-side { width: 100vw; }
   .modal-body, .modal-header { padding-inline: var(--space-4); }
-  .inline-form .form-group { max-width: none; }
-  .inline-form .btn { width: 100%; }
 
   /* Tabela vira lista de cartões */
   .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
