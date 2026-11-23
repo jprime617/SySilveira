@@ -4,7 +4,15 @@ const { Sequelize, Op } = require('sequelize');
 
 module.exports = {
   async index(req, res) {
-    const clients = await Client.findAll({ order: [['id', 'DESC']] });
+    const clients = await Client.findAll({
+      attributes: {
+        include: [[
+          Sequelize.literal(`(SELECT max(s.date) FROM sales s WHERE s.client_id = "Client".id AND s.status = 'ACTIVE')`),
+          'last_sale_at',
+        ]],
+      },
+      order: [['id', 'DESC']],
+    });
     return res.json(clients);
   },
 
@@ -58,9 +66,13 @@ module.exports = {
   },
 
   async store(req, res) {
-    const { name, address } = req.body;
+    const { name, address, is_internal } = req.body;
 
-    const cleanName = name.trim();
+    const cleanName = String(name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Informe o nome do cliente.' });
+    }
+
     const existing = await Client.findOne({
        where: Sequelize.where(Sequelize.fn('lower', Sequelize.fn('trim', Sequelize.col('name'))), cleanName.toLowerCase())
     });
@@ -69,50 +81,46 @@ module.exports = {
        return res.status(400).json({ error: 'Um cliente com este nome já existe.' });
     }
 
-    const client = await Client.create({ name: cleanName, address });
+    const client = await Client.create({
+      name: cleanName,
+      address,
+      is_internal: req.userRole === 'ADMIN' && Boolean(is_internal),
+    });
     return res.json(client);
   },
 
   async update(req, res) {
     const { id } = req.params;
-    const { name, address } = req.body;
+    const { name, address, is_internal, active } = req.body || {};
 
     const client = await Client.findByPk(id);
     if (!client) {
-      return res.status(404).json({ error: 'Client not found' });
+      return res.status(404).json({ error: 'Cliente não encontrado.' });
     }
 
-    const cleanName = name.trim();
-    const existing = await Client.findOne({
-       where: {
-         id: { [Op.ne]: id },
-         [Op.and]: Sequelize.where(Sequelize.fn('lower', Sequelize.fn('trim', Sequelize.col('name'))), cleanName.toLowerCase())
-       }
-    });
+    const patch = {};
+    if (name !== undefined) {
+      const cleanName = String(name).trim();
+      if (!cleanName) return res.status(400).json({ error: 'Informe o nome do cliente.' });
 
-    if (existing) {
-       return res.status(400).json({ error: 'Outro cliente com este nome já existe.' });
+      const existing = await Client.findOne({
+         where: {
+           id: { [Op.ne]: id },
+           [Op.and]: Sequelize.where(Sequelize.fn('lower', Sequelize.fn('trim', Sequelize.col('name'))), cleanName.toLowerCase())
+         }
+      });
+      if (existing) {
+         return res.status(400).json({ error: 'Outro cliente com este nome já existe.' });
+      }
+      patch.name = cleanName;
+    }
+    if (address !== undefined) patch.address = address;
+    if (req.userRole === 'ADMIN') {
+      if (is_internal !== undefined) patch.is_internal = Boolean(is_internal);
+      if (active !== undefined) patch.active = Boolean(active);
     }
 
-    await client.update({ name: cleanName, address });
+    await client.update(patch);
     return res.json(client);
-  },
-
-  async destroy(req, res) {
-    const { id } = req.params;
-    try {
-      const client = await Client.findByPk(id);
-      if (!client) {
-        return res.status(404).json({ error: 'Cliente não encontrado.' });
-      }
-      
-      await client.destroy();
-      return res.status(204).send();
-    } catch (error) {
-      if (error.name === 'SequelizeForeignKeyConstraintError') {
-        return res.status(400).json({ error: 'Este cliente possui compras antigas. Por segurança financeira, ele não pode ser apagado permanentemente.' });
-      }
-      return res.status(500).json({ error: error.message });
-    }
   }
 };

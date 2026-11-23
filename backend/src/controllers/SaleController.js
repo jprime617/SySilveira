@@ -1,17 +1,141 @@
 const Sale = require('../models/Sale');
 const SaleItem = require('../models/SaleItem');
+const SaleRevision = require('../models/SaleRevision');
 const Product = require('../models/Product');
 const Client = require('../models/Client');
 const ClientPrice = require('../models/ClientPrice');
-const DeliveryPerson = require('../models/DeliveryPerson');
 const StockMovement = require('../models/StockMovement');
 const connection = require('../database');
 const { Op } = require('sequelize');
 
+const saleInclude = [
+  { association: 'client', attributes: ['id', 'name', 'address', 'is_internal'] },
+  { association: 'delivery_person', attributes: ['id', 'name'] },
+  {
+    association: 'items',
+    include: [{ association: 'product', attributes: ['id', 'name', 'sku', 'units_per_bale', 'base_price', 'unit_price', 'sell_by_unit', 'active'] }],
+  },
+];
+
+const unitsPerBale = (product) => Number(product.units_per_bale) || 1;
+// O estoque tem 3 casas decimais de fardo: arredonda para a mesma unidade que a tela mostra.
+const availableUnits = (product) => Math.round(Number(product.stock_quantity) * unitsPerBale(product));
+
+async function lockAndCheckStock(lines, transaction) {
+  const ids = [...new Set(lines.map((line) => Number(line.product_id)))];
+  const products = await Product.findAll({
+    where: { id: ids },
+    order: [['id', 'ASC']],
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  });
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const needed = new Map();
+
+  for (const line of lines) {
+    const product = byId.get(Number(line.product_id));
+    if (!product) throw new Error(`Produto ${line.product_id} não encontrado.`);
+    const total = (needed.get(product.id) || 0) + Number(line.quantity);
+    needed.set(product.id, total);
+    if (availableUnits(product) < total) {
+      throw new Error(`Estoque insuficiente para o produto: ${product.name}`);
+    }
+  }
+  return byId;
+}
+
+async function moveStock(productId, units, type, description, transaction) {
+  const product = await Product.findByPk(productId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!product) return;
+
+  const bales = Number(units) / unitsPerBale(product);
+  const next = Number(product.stock_quantity) + (type === 'IN' ? bales : -bales);
+  // Resto negativo menor que meia unidade é só arredondamento do fardo decimal.
+  const stock_quantity = next < 0 && next * unitsPerBale(product) > -0.5 ? 0 : next;
+
+  await product.update({ stock_quantity }, { transaction });
+  await StockMovement.create({ product_id: product.id, quantity: bales, type, description }, { transaction });
+}
+
+async function priceItems(items, client, transaction, keepProductIds = new Set()) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('A nota precisa ter pelo menos um item.');
+  }
+  for (const item of items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new Error('Quantidade inválida.');
+    }
+  }
+
+  const products = await lockAndCheckStock(items, transaction);
+  let total_price = 0;
+  const lines = [];
+
+  for (const item of items) {
+    const product = products.get(Number(item.product_id));
+    if (!product.active && !keepProductIds.has(product.id)) {
+      throw new Error(`O produto ${product.name} está inativo.`);
+    }
+
+    let price_sold;
+    if (client.is_internal) {
+      price_sold = 0;
+    } else if (item.override_price !== undefined && item.override_price !== null) {
+      price_sold = item.override_price;
+    } else {
+      const clientPrice = await ClientPrice.findOne({
+        where: { client_id: client.id, product_id: product.id, active: true },
+        transaction,
+      });
+      price_sold = clientPrice ? clientPrice.agreed_price : product.base_price;
+    }
+
+    total_price += Number(price_sold) * item.quantity;
+    lines.push({
+      product_id: product.id,
+      quantity: item.quantity,
+      price_sold,
+      is_cold: item.is_cold || false,
+      selling_unit: ['BALE', 'UNIT'].includes(item.selling_unit) ? item.selling_unit : null,
+      entered_price: client.is_internal ? 0 : (item.entered_price ?? null),
+    });
+  }
+
+  return { total_price, lines };
+}
+
+const snapshotOf = (sale) => ({
+  client_id: sale.client_id,
+  client_name: sale.client?.name,
+  delivery_type: sale.delivery_type,
+  delivery_person_id: sale.delivery_person_id,
+  delivery_person_name: sale.delivery_person?.name || null,
+  total_price: sale.total_price,
+  date: sale.date,
+  items: sale.items.map((item) => ({
+    product_id: item.product_id,
+    product_name: item.product?.name,
+    quantity: item.quantity,
+    price_sold: item.price_sold,
+    is_cold: item.is_cold,
+    selling_unit: item.selling_unit,
+    entered_price: item.entered_price,
+  })),
+});
+
+// Trava a nota antes de ler os itens: FOR UPDATE não funciona junto do LEFT JOIN.
+async function lockSale(id, transaction) {
+  const locked = await Sale.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!locked) return null;
+  return Sale.findByPk(id, { include: saleInclude, transaction });
+}
+
+const validId = (id) => /^\d+$/.test(String(id));
+
 module.exports = {
   async index(req, res) {
-    const { startDate, endDate } = req.query;
-    const where = {};
+    const { startDate, endDate, include_canceled } = req.query;
+    const where = include_canceled === 'true' ? {} : { status: 'ACTIVE' };
 
     if (startDate && endDate) {
       where.date = {
@@ -21,66 +145,44 @@ module.exports = {
 
     const sales = await Sale.findAll({
       where,
-      include: [
-        { association: 'client', attributes: ['name'] },
-        { association: 'delivery_person', attributes: ['name'] },
-        { association: 'items', include: [{ association: 'product', attributes: ['id', 'name', 'sku'] }] }
-      ],
+      include: saleInclude,
       order: [['date', 'DESC']]
     });
     return res.json(sales);
   },
 
+  async show(req, res) {
+    if (!validId(req.params.id)) {
+      return res.status(404).json({ error: 'Venda não encontrada' });
+    }
+    const sale = await Sale.findByPk(req.params.id, {
+      include: [
+        ...saleInclude,
+        { model: SaleRevision, as: 'revisions', include: [{ association: 'user', attributes: ['id', 'name'] }] },
+      ],
+      order: [[{ model: SaleRevision, as: 'revisions' }, 'created_at', 'DESC']],
+    });
+    if (!sale) {
+      return res.status(404).json({ error: 'Venda não encontrada' });
+    }
+    return res.json(sale);
+  },
+
   async store(req, res) {
-    const { client_id, delivery_person_id, items, delivery_type, frontend_total } = req.body; // items: [{product_id, quantity}]
+    const { client_id, delivery_person_id, items, delivery_type, frontend_total } = req.body;
 
     const transaction = await connection.transaction();
 
     try {
       const client = await Client.findByPk(client_id, { transaction });
-      const isTransfer = client && (client.name.toLowerCase() === 'mercado' || client.name.toLowerCase() === 'mercadinho');
+      if (!client) throw new Error('Cliente não encontrado.');
+      if (!client.active) throw new Error(`O cliente ${client.name} está inativo.`);
 
-      let total_price = 0;
-      const saleItemsData = [];
-
-      for (let item of items) {
-        const product = await Product.findByPk(item.product_id, { transaction });
-        if (!product) throw new Error(`Product ${item.product_id} not found`);
-        
-        const unitsPerBale = Number(product.units_per_bale) || 1;
-        const stockInUnits = Number(product.stock_quantity) * unitsPerBale;
-        if (stockInUnits < item.quantity) {
-          throw new Error(`Insufficient stock for Product ${product.name}`);
-        }
-
-        // Resolve price (Override vs ClientPrice vs Base Price)
-        let price_sold;
-        if (isTransfer) {
-          price_sold = 0;
-        } else if (item.override_price !== undefined && item.override_price !== null) {
-          price_sold = item.override_price;
-        } else {
-          const clientPrice = await ClientPrice.findOne({
-            where: { client_id, product_id: item.product_id },
-            transaction
-          });
-          price_sold = clientPrice ? clientPrice.agreed_price : product.base_price;
-        }
-
-        total_price += Number(price_sold) * item.quantity;
-
-        saleItemsData.push({
-          product,
-          product_id: item.product_id,
-          quantity: item.quantity,
-          price_sold,
-          is_cold: item.is_cold || false,
-        });
-      }
+      const { total_price, lines } = await priceItems(items, client, transaction);
 
       // Validação Estrita de Preços Front vs Backend
-      if (!isTransfer && frontend_total !== undefined && Number(total_price).toFixed(2) !== Number(frontend_total).toFixed(2)) {
-         throw new Error(`Divergência de valores detectada. Frontend enviou R$ ${Number(frontend_total).toFixed(2)} mas o Backend validou R$ ${Number(total_price).toFixed(2)}.`);
+      if (!client.is_internal && frontend_total !== undefined && Number(total_price).toFixed(2) !== Number(frontend_total).toFixed(2)) {
+         throw new Error(`Divergência de valores detectada. A tela enviou R$ ${Number(frontend_total).toFixed(2)} mas o servidor calculou R$ ${Number(total_price).toFixed(2)}.`);
       }
 
       const sale = await Sale.create({
@@ -91,32 +193,10 @@ module.exports = {
         date: new Date(),
       }, { transaction });
 
-      for (let item of saleItemsData) {
-        const { product, quantity } = item;
-        const unitsPerBale = Number(product.units_per_bale) || 1;
-        const quantityInBales = Number(quantity) / unitsPerBale;
-
-        // Subtract stock
-        const freshProduct = await Product.findByPk(product.id, { transaction });
-        await freshProduct.update({ stock_quantity: Number(freshProduct.stock_quantity) - quantityInBales }, { transaction });
-
-        // Record stock movement
-        await StockMovement.create({
-          product_id: product.id,
-          quantity: quantityInBales,
-          type: 'OUT',
-          description: `Venda no POS (Nota #${sale.id}) - ${quantity} un`
-        }, { transaction });
+      for (const line of lines) {
+        await moveStock(line.product_id, line.quantity, 'OUT', `Venda no POS (Nota #${sale.id}) - ${line.quantity} un`, transaction);
       }
-
-      const itemsToCreate = saleItemsData.map(i => ({
-        sale_id: sale.id,
-        product_id: i.product_id,
-        quantity: i.quantity,
-        price_sold: i.price_sold,
-        is_cold: i.is_cold
-      }));
-      await SaleItem.bulkCreate(itemsToCreate, { transaction });
+      await SaleItem.bulkCreate(lines.map((line) => ({ ...line, sale_id: sale.id })), { transaction });
 
       await transaction.commit();
 
@@ -129,81 +209,32 @@ module.exports = {
 
   async update(req, res) {
     const { id } = req.params;
-    const { client_id, delivery_person_id, items, delivery_type, frontend_total } = req.body;
+    const { client_id, delivery_person_id, items, delivery_type } = req.body;
 
     const transaction = await connection.transaction();
 
     try {
-      const sale = await Sale.findByPk(id, {
-        include: [{ association: 'items' }],
-        transaction
-      });
-
-      if (!sale) {
-        throw new Error('Venda não encontrada');
-      }
+      const sale = await lockSale(id, transaction);
+      if (!sale) throw new Error('Venda não encontrada');
+      if (sale.status === 'CANCELED') throw new Error('Reabra a nota antes de editar.');
 
       const client = await Client.findByPk(client_id, { transaction });
-      const isTransfer = client && (client.name.toLowerCase() === 'mercado' || client.name.toLowerCase() === 'mercadinho');
-
-      // Step 1: Restore stock from old items (converting units to fardos)
-      if (sale.items && sale.items.length > 0) {
-        for (let oldItem of sale.items) {
-          const product = await Product.findByPk(oldItem.product_id, { transaction });
-          if (product) {
-            const unitsPerBale = Number(product.units_per_bale) || 1;
-            const oldQtyInBales = Number(oldItem.quantity) / unitsPerBale;
-            await product.update(
-              { stock_quantity: Number(product.stock_quantity) + oldQtyInBales },
-              { transaction }
-            );
-          }
-        }
-        // Destroy old items
-        await SaleItem.destroy({ where: { sale_id: sale.id }, transaction });
+      if (!client) throw new Error('Cliente não encontrado.');
+      if (!client.active && client.id !== sale.client_id) {
+        throw new Error(`O cliente ${client.name} está inativo.`);
       }
 
-      // Step 2: Calculate new total and deduct new stock (Exactly like store)
-      let total_price = 0;
-      const saleItemsData = [];
+      await SaleRevision.create({ sale_id: sale.id, user_id: req.userId, snapshot: snapshotOf(sale) }, { transaction });
 
-      for (let item of items) {
-        const product = await Product.findByPk(item.product_id, { transaction });
-        if (!product) throw new Error(`Product ${item.product_id} not found`);
-        
-        const unitsPerBale = Number(product.units_per_bale) || 1;
-        const stockInUnits = Number(product.stock_quantity) * unitsPerBale;
-        if (stockInUnits < item.quantity) {
-          throw new Error(`Estoque insuficiente para o Produto: ${product.name}`);
-        }
-
-        // Resolve price
-        let price_sold;
-        if (isTransfer) {
-          price_sold = 0;
-        } else if (item.override_price !== undefined && item.override_price !== null) {
-          price_sold = item.override_price;
-        } else {
-          const clientPrice = await ClientPrice.findOne({
-            where: { client_id, product_id: item.product_id },
-            transaction
-          });
-          price_sold = clientPrice ? clientPrice.agreed_price : product.base_price;
-        }
-
-        total_price += Number(price_sold) * item.quantity;
-
-        saleItemsData.push({
-          product,
-          product_id: item.product_id,
-          quantity: item.quantity,
-          price_sold,
-          is_cold: item.is_cold || false,
-          sale_id: sale.id
-        });
+      // Devolve o estoque dos itens antigos antes de conferir os novos.
+      for (const oldItem of sale.items) {
+        await moveStock(oldItem.product_id, oldItem.quantity, 'IN', `Estorno por edição (Nota #${sale.id}) - ${oldItem.quantity} un`, transaction);
       }
+      await SaleItem.destroy({ where: { sale_id: sale.id }, transaction });
 
-      // Update the Sale header
+      const keepProductIds = new Set(sale.items.map((item) => item.product_id));
+      const { total_price, lines } = await priceItems(items, client, transaction, keepProductIds);
+
       await sale.update({
         client_id,
         delivery_person_id: delivery_type === 'PICKUP' ? null : delivery_person_id,
@@ -211,49 +242,63 @@ module.exports = {
         total_price
       }, { transaction });
 
-      for (let item of saleItemsData) {
-        const { product, quantity } = item;
-        const unitsPerBale = Number(product.units_per_bale) || 1;
-        const quantityInBales = Number(quantity) / unitsPerBale;
-
-        // Subtract stock
-        const freshProduct = await Product.findByPk(product.id, { transaction });
-        await freshProduct.update({ stock_quantity: Number(freshProduct.stock_quantity) - quantityInBales }, { transaction });
-
-        // Record stock movement
-        await StockMovement.create({
-          product_id: product.id,
-          quantity: quantityInBales,
-          type: 'OUT',
-          description: `Venda Editada (Nota #${sale.id}) - ${quantity} un`
-        }, { transaction });
+      for (const line of lines) {
+        await moveStock(line.product_id, line.quantity, 'OUT', `Venda Editada (Nota #${sale.id}) - ${line.quantity} un`, transaction);
       }
-
-      const itemsToCreate = saleItemsData.map(i => ({
-        sale_id: i.sale_id,
-        product_id: i.product_id,
-        quantity: i.quantity,
-        price_sold: i.price_sold,
-        is_cold: i.is_cold
-      }));
-      // Create new items
-      await SaleItem.bulkCreate(itemsToCreate, { transaction });
+      await SaleItem.bulkCreate(lines.map((line) => ({ ...line, sale_id: sale.id })), { transaction });
 
       await transaction.commit();
 
-      // Return updated sale
-      const updatedSale = await Sale.findByPk(sale.id, {
-        include: [
-          { association: 'client', attributes: ['name'] },
-          { association: 'delivery_person', attributes: ['name'] },
-          { association: 'items', include: [{ association: 'product', attributes: ['id', 'name', 'sku'] }] }
-        ]
-      });
-
-      return res.json(updatedSale);
+      return res.json(await Sale.findByPk(sale.id, { include: saleInclude }));
     } catch (error) {
       await transaction.rollback();
       return res.status(400).json({ error: error.message });
     }
-  }
+  },
+
+  async cancel(req, res) {
+    const reason = String(req.body?.reason || '').trim();
+    if (!reason) {
+      return res.status(400).json({ error: 'Informe o motivo do cancelamento.' });
+    }
+
+    const transaction = await connection.transaction();
+    try {
+      const sale = await lockSale(req.params.id, transaction);
+      if (!sale) throw new Error('Venda não encontrada');
+      if (sale.status === 'CANCELED') throw new Error('Esta nota já está cancelada.');
+
+      for (const item of sale.items) {
+        await moveStock(item.product_id, item.quantity, 'IN', `Nota #${sale.id} cancelada - ${item.quantity} un`, transaction);
+      }
+      await sale.update({ status: 'CANCELED', canceled_at: new Date(), cancel_reason: reason }, { transaction });
+
+      await transaction.commit();
+      return res.json(await Sale.findByPk(sale.id, { include: saleInclude }));
+    } catch (error) {
+      await transaction.rollback();
+      return res.status(400).json({ error: error.message });
+    }
+  },
+
+  async reopen(req, res) {
+    const transaction = await connection.transaction();
+    try {
+      const sale = await lockSale(req.params.id, transaction);
+      if (!sale) throw new Error('Venda não encontrada');
+      if (sale.status !== 'CANCELED') throw new Error('Esta nota não está cancelada.');
+
+      await lockAndCheckStock(sale.items, transaction);
+      for (const item of sale.items) {
+        await moveStock(item.product_id, item.quantity, 'OUT', `Nota #${sale.id} reaberta - ${item.quantity} un`, transaction);
+      }
+      await sale.update({ status: 'ACTIVE', canceled_at: null, cancel_reason: null }, { transaction });
+
+      await transaction.commit();
+      return res.json(await Sale.findByPk(sale.id, { include: saleInclude }));
+    } catch (error) {
+      await transaction.rollback();
+      return res.status(400).json({ error: error.message });
+    }
+  },
 };

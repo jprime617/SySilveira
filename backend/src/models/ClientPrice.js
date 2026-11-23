@@ -6,7 +6,12 @@ class ClientPrice extends Model {
       agreed_price: {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: false,
-      }
+      },
+      active: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
     }, {
       sequelize,
       tableName: 'client_prices',

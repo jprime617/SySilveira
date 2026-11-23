@@ -13,6 +13,7 @@ const StockMovement = require('../models/StockMovement');
 const AuditLog = require('../models/AuditLog');
 const CashSession = require('../models/CashSession');
 const StockReplenishment = require('../models/StockReplenishment');
+const SaleRevision = require('../models/SaleRevision');
 
 const connection = new Sequelize(dbConfig);
 
@@ -29,6 +30,7 @@ const models = [
   AuditLog,
   CashSession,
   StockReplenishment,
+  SaleRevision,
 ];
 
 models.forEach(model => model.init(connection));

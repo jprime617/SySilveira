@@ -15,6 +15,14 @@ class SaleItem extends Model {
         type: DataTypes.BOOLEAN,
         allowNull: false,
         defaultValue: false,
+      },
+      selling_unit: {
+        type: DataTypes.ENUM('BALE', 'UNIT'),
+        allowNull: true,
+      },
+      entered_price: {
+        type: DataTypes.DECIMAL(10, 2),
+        allowNull: true,
       }
     }, {
       sequelize,

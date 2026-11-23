@@ -6,7 +6,12 @@ class DeliveryPerson extends Model {
       name: {
         type: DataTypes.STRING,
         allowNull: false,
-      }
+      },
+      active: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
     }, {
       sequelize,
       tableName: 'delivery_people',

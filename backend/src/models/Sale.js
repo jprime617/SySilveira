@@ -16,6 +16,19 @@ class Sale extends Model {
         type: DataTypes.ENUM('DELIVERY', 'PICKUP'),
         allowNull: false,
         defaultValue: 'DELIVERY'
+      },
+      status: {
+        type: DataTypes.ENUM('ACTIVE', 'CANCELED'),
+        allowNull: false,
+        defaultValue: 'ACTIVE',
+      },
+      canceled_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      cancel_reason: {
+        type: DataTypes.STRING,
+        allowNull: true,
       }
     }, {
       sequelize,
@@ -27,6 +40,7 @@ class Sale extends Model {
     this.belongsTo(models.Client, { foreignKey: 'client_id', as: 'client' });
     this.belongsTo(models.DeliveryPerson, { foreignKey: 'delivery_person_id', as: 'delivery_person' });
     this.hasMany(models.SaleItem, { foreignKey: 'sale_id', as: 'items' });
+    this.hasMany(models.SaleRevision, { foreignKey: 'sale_id', as: 'revisions' });
   }
 }
 

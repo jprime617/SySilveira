@@ -3,6 +3,7 @@ const routes = express.Router();
 
 const authMiddleware = require('./middlewares/auth');
 const adminMiddleware = require('./middlewares/admin');
+const auditAccess = require('./middlewares/auditAccess');
 
 const UserController = require('./controllers/UserController');
 const SessionController = require('./controllers/SessionController');
@@ -12,7 +13,6 @@ const ClientPriceController = require('./controllers/ClientPriceController');
 const SaleController = require('./controllers/SaleController');
 const DeliveryPersonController = require('./controllers/DeliveryPersonController');
 const DeliveryReportController = require('./controllers/DeliveryReportController');
-const SystemController = require('./controllers/SystemController');
 const AuditLogController = require('./controllers/AuditLogController');
 const CashSessionController = require('./controllers/CashSessionController');
 const ReplenishmentController = require('./controllers/ReplenishmentController');
@@ -22,7 +22,6 @@ const auditMiddleware = require('./middlewares/auditMiddleware');
 routes.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 // Auth
-routes.post('/users', UserController.store); // Create first admin/user
 routes.post('/sessions', SessionController.store);
 
 // Authenticated routes require JWT
@@ -31,19 +30,23 @@ routes.use(authMiddleware);
 // Audit logging middleware - must come after authMiddleware to have req.userId
 routes.use(auditMiddleware);
 
+routes.put('/users/me/password', UserController.updatePassword);
+
 // Clients & Prices
 routes.get('/clients', ClientController.index);
 routes.post('/clients/bulk', ClientController.bulkStore);
 routes.post('/clients', ClientController.store);
 routes.put('/clients/:id', ClientController.update);
-routes.delete('/clients/:id', ClientController.destroy);
 
 routes.get('/clients/:client_id/prices', ClientPriceController.index);
 
 // Sales
 routes.get('/sales', SaleController.index);
+routes.get('/sales/:id', SaleController.show);
 routes.post('/sales', SaleController.store);
 routes.put('/sales/:id', SaleController.update);
+routes.post('/sales/:id/cancel', SaleController.cancel);
+routes.post('/sales/:id/reopen', SaleController.reopen);
 routes.get('/products', ProductController.index); // Move products index here so users can fetch products to sell
 
 // Cash sessions (shifts)
@@ -63,15 +66,18 @@ routes.get('/delivery/reports', DeliveryReportController.index);
 
 // Admins only routes
 routes.use(adminMiddleware);
+routes.post('/users', UserController.store);
+routes.put('/delivery_people/:id', DeliveryPersonController.update);
+
+routes.get('/client_prices', ClientPriceController.all);
 routes.post('/clients/:client_id/prices', ClientPriceController.store);
+routes.put('/clients/:client_id/prices/:product_id', ClientPriceController.update);
 
 routes.post('/products/bulk', ProductController.bulkStore);
 routes.post('/products', ProductController.store);
 routes.put('/products/:id', ProductController.update);
-routes.delete('/products/:id', ProductController.destroy);
+routes.post('/products/:id/stock-adjustments', ProductController.adjustStock);
 
-routes.get('/audit_logs', AuditLogController.index);
-
-routes.delete('/system/cleanup', SystemController.cleanup);
+routes.get('/audit_logs', auditAccess, AuditLogController.index);
 
 module.exports = routes;

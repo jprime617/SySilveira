@@ -29,6 +29,7 @@ module.exports = {
       // Calculate temporary closing_balance based on sales made so far
       const sales = await Sale.findAll({
         where: {
+          status: 'ACTIVE',
           date: {
             [Op.between]: [session.opened_at, new Date()]
           }
@@ -94,6 +95,7 @@ module.exports = {
       // Calculate closing_balance by summing all sales made in this period
       const sales = await Sale.findAll({
         where: {
+          status: 'ACTIVE',
           date: {
             [Op.between]: [session.opened_at, closedAt]
           }

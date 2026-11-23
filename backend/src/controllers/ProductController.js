@@ -30,7 +30,7 @@ module.exports = {
         
         if (existingProduct) {
           const oldStock = existingProduct.stock_quantity;
-          const newStock = oldStock + Number(stock_quantity);
+          const newStock = Number(oldStock) + Number(stock_quantity);
           
           await existingProduct.update({
             name,
@@ -116,50 +116,74 @@ module.exports = {
 
   async update(req, res) {
     const { id } = req.params;
-    const { name, stock_quantity, base_price, units_per_bale, sell_by_unit, unit_price } = req.body;
+    const body = req.body || {};
 
     const product = await Product.findByPk(id);
     if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
+      return res.status(404).json({ error: 'Produto não encontrado.' });
     }
 
-    const oldStock = product.stock_quantity;
-    await product.update({ 
-      name, 
-      stock_quantity, 
-      base_price, 
-      units_per_bale: Number(units_per_bale) || 1,
-      sell_by_unit: Boolean(sell_by_unit),
-      unit_price: unit_price ? Number(unit_price) : null
-    });
+    // Só altera o que foi enviado: campo ausente nunca apaga valor salvo.
+    const patch = {};
+    if (body.name !== undefined) patch.name = body.name;
+    if (body.base_price !== undefined) patch.base_price = body.base_price;
+    if (body.units_per_bale !== undefined) patch.units_per_bale = Number(body.units_per_bale) || 1;
+    if (body.sell_by_unit !== undefined) patch.sell_by_unit = Boolean(body.sell_by_unit);
+    if (body.unit_price !== undefined) patch.unit_price = body.unit_price ? Number(body.unit_price) : null;
+    if (body.active !== undefined) patch.active = Boolean(body.active);
 
-    // Log stock addition if increased
-    if (stock_quantity > oldStock) {
+    const oldStock = Number(product.stock_quantity);
+    const stockDiff = body.stock_quantity === undefined ? 0 : Number(body.stock_quantity) - oldStock;
+    if (stockDiff) patch.stock_quantity = Number(body.stock_quantity);
+
+    await product.update(patch);
+
+    if (stockDiff) {
       await StockMovement.create({
         product_id: product.id,
-        quantity: stock_quantity - oldStock,
-        type: 'IN',
-        description: 'Reposição manual de estoque'
+        quantity: Math.abs(stockDiff),
+        type: stockDiff > 0 ? 'IN' : 'OUT',
+        description: 'Ajuste manual na edição do produto'
       });
     }
 
     return res.json(product);
   },
 
-  async destroy(req, res) {
-    const { id } = req.params;
+  async adjustStock(req, res) {
+    const quantity = Number(req.body?.quantity);
+    const reason = String(req.body?.reason || '').trim();
+
+    if (!Number.isFinite(quantity) || quantity === 0 || !reason) {
+      return res.status(400).json({ error: 'Informe a quantidade e o motivo do ajuste.' });
+    }
+
+    const transaction = await connection.transaction();
     try {
-      const product = await Product.findByPk(id);
+      const product = await Product.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!product) {
+        await transaction.rollback();
         return res.status(404).json({ error: 'Produto não encontrado.' });
       }
-      
-      await product.destroy();
-      return res.status(204).send();
-    } catch (error) {
-      if (error.name === 'SequelizeForeignKeyConstraintError') {
-        return res.status(400).json({ error: 'Este produto já possui histórico de vendas e não pode ser apagado para garantir a integridade contábil do sistema.' });
+
+      const newStock = Number(product.stock_quantity) + quantity;
+      if (newStock < 0) {
+        await transaction.rollback();
+        return res.status(400).json({ error: 'O ajuste deixaria o estoque negativo.' });
       }
+
+      await product.update({ stock_quantity: newStock }, { transaction });
+      await StockMovement.create({
+        product_id: product.id,
+        quantity: Math.abs(quantity),
+        type: quantity > 0 ? 'IN' : 'OUT',
+        description: `Ajuste de estoque: ${reason}`
+      }, { transaction });
+
+      await transaction.commit();
+      return res.json(product);
+    } catch (error) {
+      await transaction.rollback();
       return res.status(500).json({ error: error.message });
     }
   }

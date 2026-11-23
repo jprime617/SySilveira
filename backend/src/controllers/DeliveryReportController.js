@@ -5,7 +5,7 @@ const { Op } = require('sequelize');
 module.exports = {
   async index(req, res) {
     const { startDate, endDate } = req.query;
-    const where = {};
+    const where = { status: 'ACTIVE' };
 
     if (startDate && endDate) {
       where.date = {
@@ -23,8 +23,8 @@ module.exports = {
           { association: 'client', attributes: ['name', 'address'] },
           { 
              association: 'items', 
-             attributes: ['quantity', 'price_sold'],
-             include: [{ association: 'product', attributes: ['name'] }]
+             attributes: ['quantity', 'price_sold', 'selling_unit', 'entered_price', 'is_cold'],
+             include: [{ association: 'product', attributes: ['name', 'units_per_bale'] }]
           }
         ]
       }]
@@ -35,6 +35,7 @@ module.exports = {
       return {
         id: person.id,
         name: person.name,
+        active: person.active,
         total_deliveries: person.sales.length,
         total_amount: totalAmount,
         sales: person.sales.map(s => ({
@@ -46,7 +47,10 @@ module.exports = {
           items: s.items.map(i => ({
              quantity: i.quantity,
              price: i.price_sold,
-             product: { name: i.product.name }
+             selling_unit: i.selling_unit,
+             entered_price: i.entered_price,
+             is_cold: i.is_cold,
+             product: { name: i.product.name, units_per_bale: i.product.units_per_bale }
           }))
         }))
       };
@@ -58,8 +62,8 @@ module.exports = {
         { association: 'client', attributes: ['name', 'address'] },
         { 
            association: 'items', 
-           attributes: ['quantity', 'price_sold'],
-           include: [{ association: 'product', attributes: ['name'] }]
+           attributes: ['quantity', 'price_sold', 'selling_unit', 'entered_price', 'is_cold'],
+           include: [{ association: 'product', attributes: ['name', 'units_per_bale'] }]
         }
       ]
     });
@@ -68,6 +72,7 @@ module.exports = {
     report.push({
       id: 'pickup',
       name: 'Retirada no Local',
+      active: true,
       total_deliveries: pickupSalesQuery.length,
       total_amount: pickupTotalAmount,
       sales: pickupSalesQuery.map(s => ({
@@ -79,7 +84,10 @@ module.exports = {
         items: s.items.map(i => ({
            quantity: i.quantity,
            price: i.price_sold,
-           product: { name: i.product.name }
+           selling_unit: i.selling_unit,
+           entered_price: i.entered_price,
+           is_cold: i.is_cold,
+           product: { name: i.product.name, units_per_bale: i.product.units_per_bale }
         }))
       }))
     });

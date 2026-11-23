@@ -19,8 +19,10 @@ module.exports = (req, res, next) => {
       const resource = req.originalUrl.split('?')[0]; // Clean query params
 
       // Mask sensitive fields like passwords
-      let details = { ...req.body };
-      if (details.password) details.password = '***';
+      const details = { ...req.body };
+      for (const key of Object.keys(details)) {
+        if (/password/i.test(key)) details[key] = '***';
+      }
 
       AuditLog.create({
         user_id: req.userId || null, // Can be null if it's a login attempt or public route
