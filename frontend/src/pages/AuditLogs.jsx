@@ -1,85 +1,70 @@
-import React, { useEffect, useState } from 'react';
-import api from '../services/api';
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import api, { errorMessage } from '../services/api';
+import { Card, DataTable, EmptyState, PageHeader, Spinner } from '../components/ui';
+import DateRange from '../components/DateRange';
+import { datePresets, formatDateTime, localDayKey } from '../utils/dates';
+import { matchesQuery } from '../utils/search';
 
-function AuditLogs() {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+const AuditLogs = () => {
+  const presets = datePresets();
+  const [logs, setLogs] = useState(null);
+  const [denied, setDenied] = useState(false);
+  const [error, setError] = useState('');
+  const [range, setRange] = useState({ start: presets.last7.start, end: presets.last7.end });
+  const [query, setQuery] = useState('');
+  const [action, setAction] = useState('');
 
   useEffect(() => {
-    async function loadLogs() {
-      try {
-        const response = await api.get('/audit_logs');
-        setLogs(response.data);
-      } catch (err) {
-        console.error('Failed to load audit logs:', err);
-        alert('Erro ao carregar auditoria. Acesso negado ou erro no servidor.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadLogs();
+    api.get('/audit_logs')
+      .then((res) => setLogs(res.data))
+      .catch((err) => {
+        if (err.response?.status === 403) setDenied(true);
+        else { setLogs([]); setError(errorMessage(err, 'Não foi possível carregar a auditoria.')); }
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <div style={{ padding: '2rem', textAlign: 'center' }}>
-        <h2>Carregando Registros de Auditoria...</h2>
-      </div>
-    );
-  }
+  const actions = useMemo(() => [...new Set((logs || []).map((log) => log.action))], [logs]);
+  const visible = useMemo(() => (logs || []).filter((log) => {
+    const day = localDayKey(log.createdAt || log.created_at);
+    return day >= range.start && day <= range.end
+      && (!action || log.action === action)
+      && matchesQuery(`${log.user?.name || ''} ${log.resource}`, query);
+  }), [logs, range, action, query]);
+
+  if (denied) return <Navigate to="/" replace />;
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
-      <h2 style={{ marginBottom: '1.5rem', color: 'var(--primary)' }}>Logs do Sistema (Auditoria)</h2>
-      
-      <div className="card" style={{ overflowX: 'auto' }}>
-        <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid var(--border)' }}>Data/Hora</th>
-              <th style={{ textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid var(--border)' }}>Usuário</th>
-              <th style={{ textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid var(--border)' }}>Ação</th>
-              <th style={{ textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid var(--border)' }}>Recurso</th>
-              <th style={{ textAlign: 'left', padding: '0.75rem', borderBottom: '2px solid var(--border)' }}>Detalhes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map(log => (
-              <tr key={log.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                <td style={{ padding: '0.75rem', whiteSpace: 'nowrap' }}>
-                  {(() => {
-                    const d = new Date(log.createdAt || log.created_at);
-                    return isNaN(d.getTime()) ? 'Data Inválida' : d.toLocaleString();
-                  })()}
-                </td>
-                <td style={{ padding: '0.75rem' }}>
-                  {log.user ? `${log.user.name} (${log.user.role})` : 'Sistema / Anônimo'}
-                </td>
-                <td style={{ padding: '0.75rem', fontWeight: 'bold' }}>
-                  {log.action}
-                </td>
-                <td style={{ padding: '0.75rem' }}>
-                  {log.resource}
-                </td>
-                <td style={{ padding: '0.75rem' }}>
-                  <pre style={{ margin: 0, fontSize: '0.75rem', background: '#f5f5f5', padding: '0.5rem', borderRadius: '4px', maxWidth: '300px', overflowX: 'auto' }}>
-                    {JSON.stringify(log.details, null, 2)}
-                  </pre>
-                </td>
-              </tr>
-            ))}
-            {logs.length === 0 && (
-              <tr>
-                <td colSpan="5" style={{ padding: '1.5rem', textAlign: 'center' }}>
-                  Nenhum registro encontrado.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+    <div>
+      <PageHeader title="Auditoria" description="Mostra os 1.000 registros mais recentes." />
+      <Card className="filters-card">
+        <DateRange start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+        <div className="filters-row">
+          <input className="form-input" type="search" aria-label="Buscar registro" placeholder="Usuário ou recurso" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select className="form-select" aria-label="Ação" value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="">Todas as ações</option>
+            {actions.map((a) => <option key={a}>{a}</option>)}
+          </select>
+        </div>
+      </Card>
+      {error && <div className="notice notice-danger">{error}</div>}
+      <Card>
+        {!logs ? <Spinner label="Carregando registros..." /> : (
+          <DataTable
+            rows={visible}
+            empty={<EmptyState title="Nenhum registro neste filtro" />}
+            columns={[
+              { header: 'Data e hora', render: (log) => formatDateTime(log.createdAt || log.created_at) },
+              { header: 'Usuário', render: (log) => log.user?.name || 'Sistema' },
+              { header: 'Ação', render: (log) => <strong>{log.action}</strong> },
+              { header: 'Recurso', render: (log) => log.resource },
+              { header: 'Detalhes', render: (log) => <pre className="audit-details">{JSON.stringify(log.details, null, 2)}</pre> },
+            ]}
+          />
+        )}
+      </Card>
     </div>
   );
-}
+};
 
 export default AuditLogs;

@@ -1,58 +1,86 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+
+import Layout from './components/Layout';
+import { FeedbackProvider } from './components/Feedback';
+import { Button, EmptyState } from './components/ui';
+import { setLoginRedirect } from './services/api';
+import { clearSession, getToken, getUser } from './utils/auth';
 
 import Login from './pages/Login';
-import Layout from './components/Layout';
-
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
 import Clients from './pages/Clients';
-import Logistics from './pages/Logistics'; // Delivery Reports
-import POS from './pages/POS'; // Point of Sale
+import Deliveries from './pages/Deliveries';
+import POS from './pages/POS';
 import EditSale from './pages/EditSale';
 import DeliveryPeople from './pages/DeliveryPeople';
 import Users from './pages/Users';
-import Reports from './pages/Reports';
 import SalesList from './pages/SalesList';
-
 import AuditLogs from './pages/AuditLogs';
 import CashControl from './pages/CashControl';
 import Replenishment from './pages/Replenishment';
+import Account from './pages/Account';
+
+const NoAccess = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="login-page">
+      <div className="card login-card">
+        <EmptyState
+          title="Sua conta não tem acesso"
+          action={<Button variant="outline" onClick={() => { clearSession(); navigate('/login'); }}>Entrar com outra conta</Button>}
+        >
+          Só contas de administrador usam o sistema.
+        </EmptyState>
+      </div>
+    </div>
+  );
+};
 
 const PrivateRoute = ({ children }) => {
-  const token = localStorage.getItem('@ERPLite:token');
-  if (!token) return <Navigate to="/login" />;
-
-  try {
-    const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
-    if (user.role === 'MARKET_WORKER' && window.location.pathname !== '/pos') {
-      return <Navigate to="/pos" />;
-    }
-  } catch (err) {}
-
+  if (!getToken()) return <Navigate to="/login" replace />;
+  if (getUser()?.role !== 'ADMIN') return <NoAccess />;
   return <Layout>{children}</Layout>;
+};
+
+const LoginRedirect = () => {
+  const navigate = useNavigate();
+  useEffect(() => setLoginRedirect(() => navigate('/login', { replace: true })), [navigate]);
+  return null;
+};
+
+const pages = {
+  '/': Dashboard,
+  '/products': Products,
+  '/clients': Clients,
+  '/deliveries': Deliveries,
+  '/pos': POS,
+  '/sales': SalesList,
+  '/edit-sale/:id': EditSale,
+  '/delivery-people': DeliveryPeople,
+  '/users': Users,
+  '/auditoria': AuditLogs,
+  '/cash': CashControl,
+  '/replenishment': Replenishment,
+  '/account': Account,
 };
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        
-        <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
-        <Route path="/products" element={<PrivateRoute><Products /></PrivateRoute>} />
-        <Route path="/clients" element={<PrivateRoute><Clients /></PrivateRoute>} />
-        <Route path="/logistics" element={<PrivateRoute><Logistics /></PrivateRoute>} />
-        <Route path="/pos" element={<PrivateRoute><POS /></PrivateRoute>} />
-        <Route path="/sales" element={<PrivateRoute><SalesList /></PrivateRoute>} />
-        <Route path="/edit-sale/:id" element={<PrivateRoute><EditSale /></PrivateRoute>} />
-        <Route path="/delivery-people" element={<PrivateRoute><DeliveryPeople /></PrivateRoute>} />
-        <Route path="/users" element={<PrivateRoute><Users /></PrivateRoute>} />
-        <Route path="/reports" element={<PrivateRoute><Reports /></PrivateRoute>} />
-        <Route path="/auditoria" element={<PrivateRoute><AuditLogs /></PrivateRoute>} />
-        <Route path="/cash" element={<PrivateRoute><CashControl /></PrivateRoute>} />
-        <Route path="/replenishment" element={<PrivateRoute><Replenishment /></PrivateRoute>} />
-      </Routes>
+      <FeedbackProvider>
+        <LoginRedirect />
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          {Object.entries(pages).map(([path, Page]) => (
+            <Route key={path} path={path} element={<PrivateRoute><Page /></PrivateRoute>} />
+          ))}
+          <Route path="/logistics" element={<Navigate to="/deliveries" replace />} />
+          <Route path="/reports" element={<Navigate to="/deliveries" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </FeedbackProvider>
     </BrowserRouter>
   );
 }

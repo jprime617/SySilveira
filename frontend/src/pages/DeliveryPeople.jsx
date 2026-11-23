@@ -1,101 +1,127 @@
-import React, { useEffect, useState } from 'react';
-import api from '../services/api';
-import { Plus, Truck } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Pencil, Plus, Power } from 'lucide-react';
+import api, { errorMessage } from '../services/api';
+import { Badge, Button, Card, DataTable, EmptyState, FormField, Modal, PageHeader, Spinner } from '../components/ui';
+import { useFeedback } from '../components/feedbackContext';
+import { matchesQuery } from '../utils/search';
+
+const PersonDialog = ({ person, onClose, onSaved }) => {
+  const { toast, toastError } = useFeedback();
+  const [name, setName] = useState(person?.name || '');
+  const [saving, setSaving] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (person) await api.put(`/delivery_people/${person.id}`, { name });
+      else await api.post('/delivery_people', { name });
+      toast(person ? 'Entregador atualizado.' : 'Entregador cadastrado.');
+      onSaved();
+    } catch (err) {
+      toastError(errorMessage(err, 'Não foi possível salvar o entregador.'));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={person ? `Editar ${person.name}` : 'Novo entregador'} onClose={onClose}>
+      <form onSubmit={save}>
+        <FormField label="Nome do entregador">
+          <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        </FormField>
+        <div className="dialog-actions">
+          <Button variant="outline" onClick={onClose}>Voltar</Button>
+          <Button type="submit" disabled={saving}>{saving ? 'Salvando...' : person ? 'Salvar alterações' : 'Cadastrar entregador'}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
 
 const DeliveryPeople = () => {
-  const [deliveryPeople, setDeliveryPeople] = useState([]);
+  const { toast, toastError, confirm } = useFeedback();
+  const [people, setPeople] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ name: '' });
-  const [userRole, setUserRole] = useState('');
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
+  const [dialog, setDialog] = useState(null);
 
-  useEffect(() => {
-    const user = JSON.parse(localStorage.getItem('@ERPLite:user') || '{}');
-    setUserRole(user.role);
-    loadDeliveryPeople();
-  }, []);
-
-  const loadDeliveryPeople = async () => {
+  const load = async () => {
     try {
-      const response = await api.get('/delivery_people');
-      setDeliveryPeople(response.data);
+      setPeople((await api.get('/delivery_people')).data);
+      setError('');
     } catch (err) {
-      console.error(err);
+      setError(errorMessage(err, 'Não foi possível carregar os entregadores.'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeliveryPersonSubmit = async (e) => {
-    e.preventDefault();
+  useEffect(() => { load(); }, []);
+
+  const visible = useMemo(
+    () => people.filter((p) => (showInactive || p.active) && matchesQuery(p.name, query)),
+    [people, showInactive, query],
+  );
+
+  const toggleActive = async (person) => {
+    const next = !person.active;
+    if (!next) {
+      const ok = await confirm({
+        title: `Inativar ${person.name}?`,
+        message: 'Ele some do PDV, mas continua nas entregas antigas.',
+        confirmLabel: 'Inativar entregador',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
-      await api.post('/delivery_people', form);
-      setForm({ name: '' });
-      loadDeliveryPeople();
-      alert('Motoboy cadastrado com sucesso!');
+      await api.put(`/delivery_people/${person.id}`, { active: next });
+      toast(next ? `${person.name} reativado.` : `${person.name} inativado.`);
+      load();
     } catch (err) {
-      alert('Erro ao criar Motoboy');
+      toastError(errorMessage(err, 'Não foi possível alterar o entregador.'));
     }
   };
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h3>Gerenciar Motoboys (Entregadores)</h3>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '2rem', marginTop: '1.5rem', marginBottom: '2rem' }}>
-        {/* Delivery Person Form */}
-        {userRole === 'ADMIN' && (
-          <div className="card">
-            <h4 style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>Novo Motoboy</h4>
-            <form onSubmit={handleDeliveryPersonSubmit}>
-              <div className="form-group">
-                <label>Nome do Entregador</label>
-                <input 
-                    type="text" 
-                    className="form-input" 
-                    value={form.name} 
-                    onChange={e => setForm({...form, name: e.target.value})} 
-                    required 
-                    placeholder="Ex: Carlos (Placa ABC-1234)"
-                />
-              </div>
-              <button type="submit" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                <Plus size={18} /> Cadastrar Motoboy
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h4 style={{ marginBottom: '1rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Truck size={20} /> Lista de Motoboys Cadastrados
-        </h4>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nome do Motoboy</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveryPeople.map(person => (
-                  <tr key={person.id}>
-                    <td>{person.id}</td>
-                    <td style={{ fontWeight: 500 }}>{person.name}</td>
-                  </tr>
-              ))}
-              {!loading && deliveryPeople.length === 0 && (
-                <tr><td colSpan={2} style={{ textAlign: 'center' }}>Nenhum motoboy cadastrado.</td></tr>
-              )}
-            </tbody>
-          </table>
+      <PageHeader title="Entregadores" actions={<Button onClick={() => setDialog({})}><Plus size={16} /> Novo entregador</Button>} />
+      <Card className="filters-card">
+        <div className="filters-row">
+          <input className="form-input" type="search" aria-label="Buscar entregador" placeholder="Nome" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <label className="check-field"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Mostrar inativos</label>
         </div>
-      </div>
+      </Card>
+      {error && <div className="notice notice-danger">{error}</div>}
+      <Card>
+        {loading ? <Spinner label="Carregando entregadores..." /> : (
+          <DataTable
+            rows={visible}
+            rowClass={(p) => (p.active ? '' : 'row-inactive')}
+            empty={<EmptyState title="Nenhum entregador neste filtro" />}
+            columns={[
+              { header: 'Nome', render: (p) => <strong>{p.name}</strong> },
+              { header: 'Situação', render: (p) => <Badge tone={p.active ? 'success' : 'neutral'}>{p.active ? 'Ativo' : 'Inativo'}</Badge> },
+              {
+                header: 'Ações',
+                align: 'right',
+                render: (p) => (
+                  <span className="row-actions">
+                    <Button variant="outline" onClick={() => setDialog({ person: p })}><Pencil size={15} /> Editar</Button>
+                    <Button variant="outline" onClick={() => toggleActive(p)}><Power size={15} /> {p.active ? 'Inativar' : 'Reativar'}</Button>
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+      {dialog && <PersonDialog person={dialog.person} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); load(); }} />}
     </div>
   );
-}
+};
 
 export default DeliveryPeople;

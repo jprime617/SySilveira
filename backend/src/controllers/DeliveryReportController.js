@@ -20,11 +20,11 @@ module.exports = {
         where,
         required: false,
         include: [
-          { association: 'client', attributes: ['name', 'address'] },
+          { association: 'client', attributes: ['name', 'address', 'is_internal'] },
           { 
              association: 'items', 
              attributes: ['quantity', 'price_sold', 'selling_unit', 'entered_price', 'is_cold'],
-             include: [{ association: 'product', attributes: ['name', 'units_per_bale'] }]
+             include: [{ association: 'product', attributes: ['name', 'units_per_bale', 'base_price'] }]
           }
         ]
       }]
@@ -44,13 +44,14 @@ module.exports = {
           date: s.date,
           client_name: s.client.name,
           client_address: s.client.address,
+          client_is_internal: s.client.is_internal,
           items: s.items.map(i => ({
              quantity: i.quantity,
              price: i.price_sold,
              selling_unit: i.selling_unit,
              entered_price: i.entered_price,
              is_cold: i.is_cold,
-             product: { name: i.product.name, units_per_bale: i.product.units_per_bale }
+             product: { name: i.product.name, units_per_bale: i.product.units_per_bale, base_price: i.product.base_price }
           }))
         }))
       };
@@ -59,11 +60,11 @@ module.exports = {
     const pickupSalesQuery = await Sale.findAll({
       where: { ...where, delivery_type: 'PICKUP' },
       include: [
-        { association: 'client', attributes: ['name', 'address'] },
+        { association: 'client', attributes: ['name', 'address', 'is_internal'] },
         { 
            association: 'items', 
            attributes: ['quantity', 'price_sold', 'selling_unit', 'entered_price', 'is_cold'],
-           include: [{ association: 'product', attributes: ['name', 'units_per_bale'] }]
+           include: [{ association: 'product', attributes: ['name', 'units_per_bale', 'base_price'] }]
         }
       ]
     });
@@ -81,13 +82,14 @@ module.exports = {
         date: s.date,
         client_name: s.client.name,
         client_address: s.client.address,
+        client_is_internal: s.client.is_internal,
         items: s.items.map(i => ({
            quantity: i.quantity,
            price: i.price_sold,
            selling_unit: i.selling_unit,
            entered_price: i.entered_price,
            is_cold: i.is_cold,
-           product: { name: i.product.name, units_per_bale: i.product.units_per_bale }
+           product: { name: i.product.name, units_per_bale: i.product.units_per_bale, base_price: i.product.base_price }
         }))
       }))
     });
