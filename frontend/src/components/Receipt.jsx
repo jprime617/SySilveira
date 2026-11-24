@@ -38,7 +38,7 @@ const Receipt = ({ receipt }) => {
               {lines.map((line, index) => (
                 <tr key={index}>
                   <td>{line.qty}</td>
-                  <td>{line.name}{line.isCold ? ' (gelado)' : ''}</td>
+                  <td>{line.name}{line.isCold ? ' ❄️ (GELADO)' : ''}</td>
                   {!receipt.isTransfer && <td className="align-right">{formatBRL(line.unitPrice)}</td>}
                   {!receipt.isTransfer && <td className="align-right">{formatBRL(line.total)}</td>}
                 </tr>
