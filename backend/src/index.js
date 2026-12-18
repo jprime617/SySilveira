@@ -22,23 +22,25 @@ app.use(routes);
 
 const PORT = process.env.PORT || 3333;
 
+// Na Vercel o app roda como função serverless: a própria Vercel recebe as requisições,
+// então não abrimos porta nem ficamos tentando conectar em loop. O Sequelize conecta
+// no banco na primeira consulta de cada instância.
+const isVercel = Boolean(process.env.VERCEL);
+
 async function bootstrap() {
   try {
     await connection.authenticate();
     console.log('Database connected (WAL enabled natively).');
-    
-    // Only start the server if not running on Vercel
-    if (process.env.NODE_ENV !== 'production' || process.env.VERCEL !== '1') {
-        app.listen(PORT, '0.0.0.0', () => {
-        console.log(`Server started on port ${PORT}`);
-        });
-    }
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server started on port ${PORT}`);
+    });
   } catch (error) {
     console.error('Database connection failed, retrying in 5 seconds...', error);
     setTimeout(bootstrap, 5000);
   }
 }
 
-bootstrap();
+if (!isVercel) bootstrap();
 
 module.exports = app;

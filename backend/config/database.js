@@ -1,7 +1,12 @@
 require('dotenv').config();
 
+const isVercel = Boolean(process.env.VERCEL);
+
 let config = {
   dialect: 'postgres',
+  // Passar o módulo direto garante que a Vercel inclua o 'pg' no pacote da função
+  // (o Sequelize carrega o driver de forma dinâmica e o empacotador não enxerga).
+  dialectModule: require('pg'),
   host: process.env.DB_HOST,
   port: process.env.DB_PORT,
   username: process.env.DB_USER,
@@ -11,8 +16,14 @@ let config = {
     timestamps: true,
     underscored: true,
   },
-  // Aquecedores e proteção contra timeout do Render / Neon:
-  pool: {
+  // Na Vercel cada instância da função tem seu próprio pool: poucas conexões e soltas
+  // rápido, para não esgotar o limite do Neon. Fora dela (local/Render) fica como era.
+  pool: isVercel ? {
+    max: 3,
+    min: 0,
+    acquire: 30000,
+    idle: 5000,
+  } : {
     max: 10,       // Máximo de conexões (ideal para tier free)
     min: 0,        // Mínimo de conexões
     acquire: 60000, // Tempo máximo que tenta reconectar antes de falhar (60 segundos)
