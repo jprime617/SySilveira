@@ -9,6 +9,7 @@
     "test": "node --test \"test/**/*.test.js\"",
     "setup": "npx sequelize-cli db:create && npx sequelize-cli db:migrate",
     "db:migrate": "npx sequelize-cli db:migrate",
+    "db:migrate:status": "npx sequelize-cli db:migrate:status",
     "build": "echo 'No build step required for backend'"
   },
   "keywords": [],

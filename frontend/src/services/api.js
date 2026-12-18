@@ -18,7 +18,7 @@ const showWakeBanner = () => {
   banner.id = 'wake-banner';
   banner.className = 'wake-banner no-print';
   banner.setAttribute('role', 'status');
-  banner.textContent = 'Conectando ao servidor. Isso pode levar até 50 segundos.';
+  banner.textContent = 'Conectando ao servidor…';
   document.body.appendChild(banner);
 };
 

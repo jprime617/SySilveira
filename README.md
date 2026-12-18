@@ -28,7 +28,7 @@ Com foco em alta velocidade, facilidade de uso e inteligência de dados, o siste
 
 ## 🚀 Guia de Implantação e Deploy na Nuvem
 
-Este projeto foi totalmente preparado para produção e pode ser hospedado de forma segura e gratuita na nuvem usando **GitHub**, **Neon DB**, **Render** e **Vercel**.
+Este projeto foi totalmente preparado para produção e pode ser hospedado de forma segura e gratuita na nuvem usando **GitHub**, **Neon DB** e **Vercel** (frontend e backend).
 
 ### 🔒 1. Segurança e Preparação Local (.gitignore)
 Os arquivos locais `.env` do Frontend e Backend foram configurados para serem **completamente ignorados pelo Git** através do `.gitignore` na raiz do projeto. Isso garante que suas senhas locais e credenciais de produção nunca vazem ao enviar o código para o GitHub.
@@ -64,30 +64,35 @@ O sistema suporta conexões PostgreSQL de alta performance fornecidas pelo **Neo
 2. Crie um novo projeto (ex: `SySilveira`).
 3. Na Dashboard do seu projeto Neon, copie a **Connection String** (URI de conexão). Ela se parecerá com isto:
    `postgresql://neondb_owner:SENHA@ep-host-name.sa-east-1.aws.neon.tech/neondb?sslmode=require`
-4. Essa URI é a sua `DATABASE_URL` e será usada na configuração do Render.
+4. Essa URI é a sua `DATABASE_URL`. Use a versão **com pooling** (host com `-pooler`) no backend da Vercel e a versão **direta** (sem `-pooler`) para rodar migrações.
 
-*Nota: Não é necessário criar tabelas manualmente no Neon. O backend irá criá-las automaticamente através de migrações no momento do deploy!*
+*Nota: as tabelas são criadas pelas migrações (`npm run db:migrate`), que você roda do seu computador. A Vercel **não** roda migração no deploy (veja o passo 4).*
 
 ---
 
-### 🌐 4. Hospedando o Backend no Render
-O Backend (Express API) será hospedado gratuitamente no **Render**.
-1. Crie uma conta em [render.com](https://render.com) e conecte sua conta do GitHub.
-2. Clique em **New +** e selecione **Web Service**.
-3. Conecte o repositório do seu projeto.
-4. Preencha as seguintes configurações básicas:
-   * **Name**: `sysilveira-backend`
-   * **Language**: `Node`
-   * **Root Directory**: `backend` *(Importante: aponte para a pasta backend!)*
-   * **Build Command**: `npm install && npm run db:migrate` *(Isso instalará as dependências e executará automaticamente todas as migrações no banco do Neon!)*
-   * **Start Command**: `npm start`
-5. No bloco **Environment Variables** (Variáveis de Ambiente), adicione:
-   * `DATABASE_URL`: *Insira a Connection String completa copiada do Neon DB.*
-   * `JWT_SECRET`: *Uma senha forte de segurança para geração de tokens de login (ex: `chave_secreta_erpsysilveira`).*
-   * `PORT`: `3333`
+### 🌐 4. Hospedando o Backend na Vercel
+O Backend (Express API) roda na **Vercel** como função serverless (não hiberna como o Render free).
+1. Na Vercel, clique em **Add New...** → **Project** e importe o mesmo repositório (é um projeto separado do frontend).
+2. Configurações:
+   * **Project Name**: `sysilveira-backend`
+   * **Root Directory**: `backend`
+   * **Framework Preset**: `Express`
+   * Build/Install/Output: deixe o padrão.
+3. **Environment Variables**:
+   * `DATABASE_URL`: Connection String do Neon **com pooling** (`-pooler` no host).
+   * `JWT_SECRET`: o mesmo usado hoje (trocar desloga todo mundo).
+   * `FRONTEND_URL`: URL do frontend (ex: `https://sysilveira.vercel.app`), separadas por vírgula se tiver mais de uma.
+   * `AUDIT_USER_IDS`: ID da conta que pode abrir a Auditoria.
    * `NODE_ENV`: `production`
-6. Clique em **Create Web Service**. O Render irá iniciar a compilação e rodar as migrações no Neon automaticamente.
-7. Quando terminar, copie a URL gerada pelo Render (ex: `https://sysilveira-backend.onrender.com`).
+4. Em **Settings → Functions → Function Region**, escolha a região mais perto do banco do Neon (Neon `sa-east-1` → Vercel `São Paulo, Brazil (gru1)`).
+5. **Migrações não rodam no deploy.** Antes de publicar código com migração nova, rode do seu computador, apontando para a produção com a URL **direta** do Neon (sem `-pooler`):
+   ```bash
+   cd backend
+   DATABASE_URL='postgresql://...neon.tech/neondb?sslmode=require' npm run db:migrate:status
+   DATABASE_URL='postgresql://...neon.tech/neondb?sslmode=require' npm run db:migrate
+   ```
+   Faça backup antes (branch no Neon) e confira o status: só migrações novas e testadas podem estar pendentes.
+6. Teste: abra `https://SEU-BACKEND.vercel.app/health`, deve responder `{"status":"ok"}`.
 
 ---
 
@@ -101,7 +106,7 @@ O Frontend (React + Vite) será hospedado na **Vercel**.
    * **Root Directory**: `frontend` *(Importante: selecione a pasta frontend!)*
 5. Abra a seção **Environment Variables** (Variáveis de Ambiente) e adicione:
    * **Key**: `VITE_API_URL`
-   * **Value**: *A URL completa do backend gerada pelo Render (ex: `https://sysilveira-backend.onrender.com`).*
+   * **Value**: *A URL completa do backend na Vercel (ex: `https://sysilveira-backend.vercel.app`), sem barra no final. Depois de trocar, faça **Redeploy** do frontend: o Vite grava essa URL no build.*
 6. Clique em **Deploy**. A Vercel criará o build de produção de forma ultra-rápida.
 7. Parabéns! Seu sistema estará no ar e pronto para ser acessado por qualquer dispositivo.
 
