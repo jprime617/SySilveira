@@ -19,6 +19,10 @@ import Users from './pages/Users';
 import SalesList from './pages/SalesList';
 import AuditLogs from './pages/AuditLogs';
 import Replenishment from './pages/Replenishment';
+import SagHome from './pages/SagHome';
+import SagNew from './pages/SagNew';
+import SagCheck from './pages/SagCheck';
+import { SagClients, SagDeliveryPeople, SagProducts } from './pages/SagRegister';
 import Account from './pages/Account';
 
 const NoAccess = () => {
@@ -61,6 +65,12 @@ const pages = {
   '/users': Users,
   '/auditoria': AuditLogs,
   '/replenishment': Replenishment,
+  '/agua-e-gas': SagHome,
+  '/agua-e-gas/lancar': SagNew,
+  '/agua-e-gas/conferir': SagCheck,
+  '/agua-e-gas/clientes': SagClients,
+  '/agua-e-gas/produtos': SagProducts,
+  '/agua-e-gas/entregadores': SagDeliveryPeople,
   '/account': Account,
 };
 

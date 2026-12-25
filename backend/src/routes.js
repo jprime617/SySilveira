@@ -16,6 +16,8 @@ const DeliveryReportController = require('./controllers/DeliveryReportController
 const AuditLogController = require('./controllers/AuditLogController');
 const CashSessionController = require('./controllers/CashSessionController');
 const ReplenishmentController = require('./controllers/ReplenishmentController');
+const SagController = require('./controllers/SagController');
+const SagRegisterController = require('./controllers/SagRegisterController');
 const auditMiddleware = require('./middlewares/auditMiddleware');
 
 // Health Check
@@ -63,6 +65,20 @@ routes.post('/replenishments', ReplenishmentController.store);
 routes.get('/delivery_people', DeliveryPersonController.index);
 routes.post('/delivery_people', DeliveryPersonController.store);
 routes.get('/delivery/reports', DeliveryReportController.index);
+
+// SAG: controle de entregas de água e gás, separado de vendas e estoque
+routes.get('/sag/deliveries', SagController.index);
+routes.get('/sag/suggestions', SagController.suggestions);
+routes.post('/sag/deliveries', SagController.store);
+routes.put('/sag/deliveries/:id', SagController.update);
+routes.put('/sag/deliveries/:id/canceled', SagController.setCanceled);
+routes.get('/sag/client-prices', SagRegisterController.prices);
+routes.put('/sag/client-prices', SagRegisterController.savePrice);
+for (const key of Object.keys(SagRegisterController.REGISTERS)) {
+  routes.get(`/sag/${key}`, SagRegisterController.index(key));
+  routes.post(`/sag/${key}`, SagRegisterController.save(key));
+  routes.put(`/sag/${key}/:id`, SagRegisterController.save(key));
+}
 
 // Admins only routes
 routes.use(adminMiddleware);

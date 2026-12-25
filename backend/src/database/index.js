@@ -14,6 +14,9 @@ const AuditLog = require('../models/AuditLog');
 const CashSession = require('../models/CashSession');
 const StockReplenishment = require('../models/StockReplenishment');
 const SaleRevision = require('../models/SaleRevision');
+const SagDelivery = require('../models/SagDelivery');
+const SagDeliveryItem = require('../models/SagDeliveryItem');
+const { SagClient, SagClientPrice, SagDeliveryPerson, SagProduct } = require('../models/SagRegisters');
 
 const connection = new Sequelize(dbConfig);
 
@@ -31,6 +34,12 @@ const models = [
   CashSession,
   StockReplenishment,
   SaleRevision,
+  SagDelivery,
+  SagDeliveryItem,
+  SagClient,
+  SagDeliveryPerson,
+  SagProduct,
+  SagClientPrice,
 ];
 
 models.forEach(model => model.init(connection));
